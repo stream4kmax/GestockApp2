@@ -17,6 +17,7 @@ import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/fournisseur_repository.dart';
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
 import 'package:gestock_pos/data/repositories/tresorerie_repository.dart';
+import 'package:gestock_pos/features/documents/actions_document.dart';
 import 'package:gestock_pos/features/tresorerie/reglement_sheet.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
 
@@ -194,12 +195,23 @@ class _ReglementPageState extends State<ReglementPage> {
                           itemBuilder: (_, i) {
                             final r = _historique[i];
                             final recu = r.sens > 0;
+                            final barre = r.estAnnule || r.estAnnulation; // Tâche 4
                             return Card(
+                              color: barre ? const Color(0xFFF5F5F5) : null,
                               child: ListTile(
+                                // Tâche 4 : appui = Modifier / Annuler
+                                onTap: () async {
+                                  if (await menuActionsReglement(context, r)) _charger();
+                                },
                                 leading: Icon(recu ? Icons.call_received : Icons.call_made,
                                     color: recu ? AppColors.ajouter : AppColors.supprimer),
-                                title: Text(r.tiersNom, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                title: Text(r.tiersNom,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(decoration: r.estAnnule ? TextDecoration.lineThrough : null)),
                                 subtitle: Text([
+                                  if (r.estAnnule) 'ANNULÉ',
+                                  if (r.estAnnulation) 'Annulation',
                                   r.modeLibelle,
                                   if (r.reference != null) r.reference!,
                                   if (r.documentNumero != null) r.documentNumero!,

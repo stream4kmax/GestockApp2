@@ -21,6 +21,7 @@ class Article {
     this.stock = 0,
     this.stockMin = 0,
     this.actif = true,
+    this.imagePath,
   });
 
   final String id;
@@ -38,6 +39,7 @@ class Article {
   final double stock;
   final double stockMin;
   final bool actif;
+  final String? imagePath; // Tâche 6 : chemin de la photo (colonne existante image_path)
 
   /// Prix HT selon le type de vente choisi au POS.
   double prixHtPour(TypeTarif t) =>
@@ -71,6 +73,7 @@ class Article {
         stock: (m['stock'] as num?)?.toDouble() ?? 0,
         stockMin: (m['stock_min'] as num?)?.toDouble() ?? 0,
         actif: ((m['actif'] as int?) ?? 1) == 1,
+        imagePath: m['image_path'] as String?,
       );
 
   /// Colonnes enregistrées (sans le stock : il ne change que par mouvements).
@@ -88,5 +91,6 @@ class Article {
         'taux_tva': tauxTva,
         'stock_min': stockMin,
         'actif': actif ? 1 : 0,
+        'image_path': imagePath,
       };
 }

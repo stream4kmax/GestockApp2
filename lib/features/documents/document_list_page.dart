@@ -16,6 +16,7 @@ import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/core/widgets/periode_selecteur.dart';
 import 'package:gestock_pos/data/repositories/dashboard_repository.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
+import 'package:gestock_pos/features/documents/actions_document.dart';
 import 'package:gestock_pos/features/documents/document_detail_page.dart';
 import 'package:gestock_pos/features/documents/document_saisie_page.dart';
 import 'package:gestock_pos/features/vente/pos_page.dart';
@@ -70,6 +71,7 @@ class _DocumentListPageState extends State<DocumentListPage> {
       nonSoldes: _nonSoldes,
       debut: debut,
       fin: fin,
+      inclureAnnules: true, // Tâche 4 : les annulations restent visibles (traçabilité)
     );
     if (!mounted) return;
     setState(() {
@@ -89,7 +91,8 @@ class _DocumentListPageState extends State<DocumentListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final total = _docs.fold<double>(0, (s, d) => s + d.totalTtc);
+    // Les documents annulés ne comptent pas dans le total
+    final total = _docs.where((d) => !d.estAnnule).fold<double>(0, (s, d) => s + d.totalTtc);
     return Scaffold(
       appBar: AppBar(title: Text(widget.titre)),
       floatingActionButton: widget.typeNouveau == null
@@ -158,6 +161,10 @@ class _DocumentListPageState extends State<DocumentListPage> {
                         itemBuilder: (_, i) => _CarteDocument(
                           doc: _docs[i],
                           afficherType: widget.types.length > 1,
+                          // Tâche 4 : appui long = Modifier / Annuler
+                          onLongPress: () async {
+                            if (await menuActionsVente(context, _docs[i])) _charger();
+                          },
                           onTap: () async {
                             await Navigator.push(
                                 context, MaterialPageRoute(builder: (_) => DocumentDetailPage(documentId: _docs[i].id)));
@@ -173,10 +180,11 @@ class _DocumentListPageState extends State<DocumentListPage> {
 }
 
 class _CarteDocument extends StatelessWidget {
-  const _CarteDocument({required this.doc, required this.afficherType, required this.onTap});
+  const _CarteDocument({required this.doc, required this.afficherType, required this.onTap, this.onLongPress});
   final DocumentResume doc;
   final bool afficherType;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -187,13 +195,19 @@ class _CarteDocument extends StatelessWidget {
             ? (d.type.estVente ? AppColors.vente : AppColors.supprimer)
             : AppColors.texteSecondaire;
     return Card(
+      color: d.estAnnule ? const Color(0xFFF5F5F5) : null,
       child: ListTile(
         onTap: onTap,
+        onLongPress: onLongPress,
         leading: CircleAvatar(
           backgroundColor: couleur.withValues(alpha: 0.12),
           child: Text(d.type.prefixe, style: TextStyle(color: couleur, fontWeight: FontWeight.w800, fontSize: 13)),
         ),
-        title: Text(d.numero, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+        title: Text(d.numero,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontWeight: FontWeight.w700, decoration: d.estAnnule ? TextDecoration.lineThrough : null)),
         subtitle: Text(
           [
             if (afficherType) d.type.libelle,
@@ -210,7 +224,9 @@ class _CarteDocument extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(fmtMonnaie(d.totalTtc), style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
-            if (d.statut == 'TRANSFORME')
+            if (d.estAnnule)
+              const Text('Annulé', style: TextStyle(fontSize: 11, color: AppColors.supprimer, fontWeight: FontWeight.w800))
+            else if (d.statut == 'TRANSFORME')
               const Text('Transformé', style: TextStyle(fontSize: 11, color: AppColors.ajouter, fontWeight: FontWeight.w700))
             else if (d.type.avecPaiement && !d.estSolde)
               FittedBox(

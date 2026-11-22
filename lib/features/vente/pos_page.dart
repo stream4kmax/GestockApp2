@@ -35,6 +35,7 @@ import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/models/paiement.dart';
 import 'package:gestock_pos/data/repositories/article_repository.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
+import 'package:gestock_pos/data/repositories/document_repository.dart' show LigneDetail;
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
 import 'package:gestock_pos/data/repositories/vente_repository.dart';
 import 'package:gestock_pos/features/vente/cart_provider.dart';
@@ -44,8 +45,13 @@ import 'package:gestock_pos/features/vente/widgets/paiement_dialog.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
 
 class PosPage extends StatelessWidget {
-  const PosPage({super.key, required this.type});
+  const PosPage({super.key, required this.type, this.clientInitialId, this.lignesInitiales, this.tarifInitial});
   final TypeDocument type;
+
+  // Tâche 4 « Modifier une vente » : le panier est pré-rempli avec la vente annulée.
+  final String? clientInitialId;
+  final List<LigneDetail>? lignesInitiales;
+  final TypeTarif? tarifInitial;
 
   @override
   Widget build(BuildContext context) {
@@ -53,14 +59,17 @@ class PosPage extends StatelessWidget {
     return ChangeNotifierProvider(
       // Contrôle du stock sauf si l'option « Autoriser le stock négatif » est activée
       create: (_) => CartProvider(controleStock: type.controleStock && !AppSettings.instance.stockNegatifAutorise),
-      child: _PosView(type: type),
+      child: _PosView(type: type, clientInitialId: clientInitialId, lignesInitiales: lignesInitiales, tarifInitial: tarifInitial),
     );
   }
 }
 
 class _PosView extends StatefulWidget {
-  const _PosView({required this.type});
+  const _PosView({required this.type, this.clientInitialId, this.lignesInitiales, this.tarifInitial});
   final TypeDocument type;
+  final String? clientInitialId;
+  final List<LigneDetail>? lignesInitiales;
+  final TypeTarif? tarifInitial;
 
   @override
   State<_PosView> createState() => _PosViewState();
@@ -103,6 +112,31 @@ class _PosViewState extends State<_PosView> {
     _clientComptoir = await _clientRepo.parId(kClientComptoirId);
     if (!mounted || _clientComptoir == null) return;
     context.read<CartProvider>().definirClient(_clientComptoir!);
+    await _preremplir();
+  }
+
+  /// Tâche 4 : reprise d'une vente annulée (client, tarif, lignes, prix, remises).
+  Future<void> _preremplir() async {
+    final cart = context.read<CartProvider>();
+    if (widget.clientInitialId != null) {
+      final c = await _clientRepo.parId(widget.clientInitialId!);
+      if (!mounted) return;
+      if (c != null) cart.definirClient(c);
+    }
+    if (widget.tarifInitial != null) cart.changerTarif(widget.tarifInitial!);
+    for (final l in widget.lignesInitiales ?? const <LigneDetail>[]) {
+      if (l.articleId == null) continue;
+      final a = await _articleRepo.parId(l.articleId!);
+      if (!mounted) return;
+      if (a == null) continue;
+      final erreur = cart.ajouter(a, quantite: l.quantite);
+      if (erreur != null) {
+        _message(erreur, erreur: true);
+        continue;
+      }
+      cart.modifierPrix(a.id, l.prixUnitaireHt);
+      cart.modifierRemise(a.id, l.remisePct);
+    }
   }
 
   Future<void> _chargerArticles([String recherche = '']) async {

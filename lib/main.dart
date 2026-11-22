@@ -20,6 +20,8 @@ import 'package:gestock_pos/core/settings/app_settings.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/theme/app_theme.dart';
 import 'package:gestock_pos/features/home/home_shell.dart';
+import 'package:gestock_pos/services/modeles_messages.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +40,12 @@ Future<void> main() async {
 
   // Étape 2b : charge les réglages (point de vente, options, ticket…)
   await AppSettings.instance.charger();
+
+  // Tâche 5 : modèles de messages personnalisés (lus une fois, gardés en mémoire)
+  await ModelesMessages.instance.charger();
+
+  // Tâche 6 : dossier interne des photos + liste des clients ayant une photo
+  await PhotoService.instance.initialiser();
 
   runApp(const GestockApp());
 }

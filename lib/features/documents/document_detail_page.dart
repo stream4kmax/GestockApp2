@@ -21,6 +21,8 @@ import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
 import 'package:gestock_pos/data/repositories/fournisseur_repository.dart';
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
+import 'package:gestock_pos/data/repositories/annulation_repository.dart';
+import 'package:gestock_pos/features/documents/actions_document.dart';
 import 'package:gestock_pos/features/documents/document_saisie_page.dart';
 import 'package:gestock_pos/features/tresorerie/reglement_sheet.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
@@ -143,14 +145,50 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
       );
     }
     final estBonStock = d.type == TypeDocument.bonEntree || d.type == TypeDocument.bonSortie;
-    final peutRegler = d.type.effetCompte > 0 && d.tiersId != null && !d.estSolde;
+    final peutRegler = d.type.effetCompte > 0 && d.tiersId != null && !d.estSolde && !d.estAnnule;
     final peutReceptionner = d.type == TypeDocument.commandeFournisseur && d.statut == 'VALIDE';
 
     return Scaffold(
-      appBar: AppBar(title: Text(d.numero, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(
+        title: Text(d.numero, overflow: TextOverflow.ellipsis),
+        actions: [
+          // Tâche 4 : Modifier / Annuler une vente
+          if (AnnulationRepository.venteAnnulable(d.type.prefixe, d.statut))
+            PopupMenuButton<String>(
+              tooltip: 'Modifier / Annuler',
+              onSelected: (v) async {
+                final change = v == 'modifier' ? await modifierVente(context, d) : await annulerVente(context, d);
+                if (change && mounted) _charger();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'modifier', child: ListTile(leading: Icon(Icons.edit), title: Text('Modifier'))),
+                PopupMenuItem(
+                  value: 'annuler',
+                  child: ListTile(
+                    leading: Icon(Icons.cancel, color: AppColors.supprimer),
+                    title: Text('Annuler la vente', style: TextStyle(color: AppColors.supprimer)),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
+          // --- Tâche 4 : bandeau « annulé » ---
+          if (d.estAnnule)
+            Card(
+              color: const Color(0xFFFFEBEE),
+              child: ListTile(
+                leading: const Icon(Icons.cancel, color: AppColors.supprimer),
+                title: const Text('Document ANNULÉ',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.supprimer)),
+                subtitle: const Text('Un avoir a été créé, le stock a été réintégré. '
+                    'Ce document n\'est plus compté dans le chiffre d\'affaires.'),
+              ),
+            ),
+
           // --- En-tête ---
           Card(
             child: Padding(

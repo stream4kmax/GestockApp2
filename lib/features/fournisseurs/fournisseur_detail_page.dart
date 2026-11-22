@@ -179,14 +179,21 @@ class _FournisseurDetailPageState extends State<FournisseurDetailPage> {
                           icone: Icons.chat,
                           couleur: AppColors.whatsapp,
                           hauteur: 44,
-                          onPressed: () => MessageSheet.ouvrir(
-                            context,
-                            titre: 'Message à ${f.nom}',
-                            numero: f.numeroWhatsApp,
-                            tiersType: 'F',
-                            tiersId: f.id,
-                            modeles: [ModeleMessage('Libre', 'MESSAGE', 'Bonjour ${f.nom},\n\n')],
-                          ),
+                          onPressed: () async {
+                            // Tâche 5 : début du message = modèle « libre » personnalisable
+                            final societe = await ReferenceRepository().raisonSociale();
+                            if (!context.mounted) return;
+                            await MessageSheet.ouvrir(
+                              context,
+                              titre: 'Message à ${f.nom}',
+                              numero: f.numeroWhatsApp,
+                              tiersType: 'F',
+                              tiersId: f.id,
+                              modeles: [
+                                ModeleMessage('Libre', 'MESSAGE', MessagingService.messageLibre(nom: f.nom, societe: societe)),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ]),

@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/article.dart';
 import 'package:gestock_pos/data/repositories/article_repository.dart';
 import 'package:gestock_pos/features/article/article_form_page.dart';
@@ -196,6 +197,11 @@ class _CarteArticle extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
           child: Row(
             children: [
+              // Tâche 6 : vignette de la photo (rien si pas de photo)
+              if (a.imagePath != null) ...[
+                VignettePhoto(chemin: a.imagePath, taille: 52, rond: false, repli: const SizedBox()),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

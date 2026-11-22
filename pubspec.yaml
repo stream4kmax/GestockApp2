@@ -25,8 +25,9 @@ dependencies:
   # pdf: ^3.11.0
   # printing: ^5.13.0
   url_launcher: ^6.3.0            # v2 : ouverture de WhatsApp / SMS / appel
+  image_picker: ^1.1.2            # Tâche 6 : photo (appareil photo / galerie)
+  path_provider: ^2.1.4           # Tâche 6 : dossier interne des photos
   # share_plus: ^10.0.0
-  # path_provider: ^2.1.4
 
   # --- Étape 5 : synchronisation cloud (décommenter après configuration Firebase) ---
   # firebase_core: ^3.6.0

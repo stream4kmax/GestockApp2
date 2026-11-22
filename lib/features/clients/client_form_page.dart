@@ -7,9 +7,11 @@ import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/solde_repository.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class ClientFormPage extends StatefulWidget {
@@ -39,6 +41,11 @@ class _ClientFormPageState extends State<ClientFormPage> {
   final _creditAnterieur = TextEditingController(); // v2c : dette existante avant l'appli
   bool _enregistrement = false;
 
+  // Tâche 6 : photo du client (fichier interne <id>.jpg, rien en base)
+  String? _photoTemp;
+  bool _photoSupprimee = false;
+  String? get _photoActuelle => _photoTemp ?? (_photoSupprimee || c == null ? null : PhotoService.instance.photoClient(c!.id));
+
   @override
   void dispose() {
     for (final x in [_nom, _code, _tel, _whatsapp, _email, _adresse, _nif, _rc, _plafond, _creditAnterieur]) {
@@ -64,8 +71,10 @@ class _ClientFormPageState extends State<ClientFormPage> {
       typeTarif: _tarif,
     );
     try {
+      String idClient;
       if (c == null) {
         final id = await _repo.creer(nouveau);
+        idClient = id;
         // v2c : reprise du crédit que le client devait AVANT l'application
         final credit = parseNombre(_creditAnterieur.text) ?? 0;
         if (credit > 0) {
@@ -74,6 +83,17 @@ class _ClientFormPageState extends State<ClientFormPage> {
         }
       } else {
         await _repo.modifier(nouveau);
+        idClient = c!.id;
+      }
+      // Tâche 6 : enregistrement / suppression de la photo
+      try {
+        if (_photoTemp != null) {
+          await PhotoService.instance.enregistrerClient(idClient, _photoTemp!);
+        } else if (_photoSupprimee) {
+          await PhotoService.instance.supprimerClient(idClient);
+        }
+      } catch (_) {
+        // la photo ne doit jamais bloquer l'enregistrement du client
       }
       if (!mounted) return;
       afficherMessage(context, c == null ? 'Client ajouté' : 'Client modifié');
@@ -82,6 +102,29 @@ class _ClientFormPageState extends State<ClientFormPage> {
       if (mounted) afficherMessage(context, 'Erreur : $e', erreur: true);
     } finally {
       if (mounted) setState(() => _enregistrement = false);
+    }
+  }
+
+  Future<void> _changerPhoto() async {
+    final action = await choisirActionPhoto(context, aDejaUnePhoto: _photoActuelle != null);
+    if (action == null || !mounted) return;
+    if (action == ActionPhoto.supprimer) {
+      setState(() {
+        _photoTemp = null;
+        _photoSupprimee = true;
+      });
+      return;
+    }
+    try {
+      final chemin = await PhotoService.instance.choisir(sourcePour(action)!);
+      if (chemin != null && mounted) {
+        setState(() {
+          _photoTemp = chemin;
+          _photoSupprimee = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) afficherMessage(context, 'Photo impossible : $e', erreur: true);
     }
   }
 
@@ -123,6 +166,18 @@ class _ClientFormPageState extends State<ClientFormPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
+            // Tâche 6 : photo / avatar du client
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: ZonePhoto(
+                chemin: _photoActuelle,
+                repli: CircleAvatar(
+                  backgroundColor: AppColors.vente.withValues(alpha: 0.12),
+                  child: const Icon(Icons.person, size: 48, color: AppColors.vente),
+                ),
+                onTap: _changerPhoto,
+              ),
+            ),
             _champ(_nom, 'Nom *', Icons.person, obligatoire: true),
             _champ(_code, 'Code client', Icons.tag),
             _champ(_tel, 'Téléphone (SMS)', Icons.phone, clavier: TextInputType.phone),

@@ -26,6 +26,7 @@ import 'package:gestock_pos/features/outils/imprimante_page.dart';
 import 'package:gestock_pos/features/outils/options_page.dart';
 import 'package:gestock_pos/features/parametres/configs_crud.dart';
 import 'package:gestock_pos/features/parametres/crud_simple_page.dart';
+import 'package:gestock_pos/features/parametres/modeles_messages_page.dart';
 import 'package:gestock_pos/features/parametres/societe_page.dart';
 import 'package:gestock_pos/features/tresorerie/etat_caisse_page.dart';
 import 'package:gestock_pos/features/tresorerie/etat_paiement_page.dart';
@@ -181,6 +182,8 @@ final List<ModuleApp> modulesApp = [
       SousModule('Taxes', Icons.percent, _crud(configTaxes)),
       SousModule('Commerciaux', Icons.badge, _crud(configCommerciaux)),
       SousModule('Point de vente', Icons.storefront, _crud(configPointsVente)),
+      // Tâche 5 : modèles de messages avec balises
+      SousModule('Messages WhatsApp / SMS', Icons.chat, (_) => const ModelesMessagesPage()),
     ],
   ),
 

@@ -9,6 +9,7 @@ import 'package:gestock_pos/core/constants/type_tarif.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/article.dart';
 
 class ArticleTile extends StatelessWidget {
@@ -43,11 +44,17 @@ class ArticleTile extends StatelessWidget {
                 isLabelVisible: quantiteDansPanier > 0,
                 backgroundColor: AppColors.vente,
                 label: Text(fmtQte(quantiteDansPanier)),
-                child: CircleAvatar(
-                  backgroundColor: AppColors.vente.withValues(alpha: 0.10),
-                  child: Text(
-                    article.designation.isNotEmpty ? article.designation[0].toUpperCase() : '?',
-                    style: const TextStyle(color: AppColors.vente, fontWeight: FontWeight.w800),
+                // Tâche 6 : photo de l'article si elle existe, sinon l'initiale
+                child: VignettePhoto(
+                  chemin: article.imagePath,
+                  taille: 44,
+                  rond: false,
+                  repli: CircleAvatar(
+                    backgroundColor: AppColors.vente.withValues(alpha: 0.10),
+                    child: Text(
+                      article.designation.isNotEmpty ? article.designation[0].toUpperCase() : '?',
+                      style: const TextStyle(color: AppColors.vente, fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
               ),

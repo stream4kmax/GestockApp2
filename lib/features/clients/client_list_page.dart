@@ -13,10 +13,12 @@ import 'package:flutter/material.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/features/clients/client_detail_page.dart';
 import 'package:gestock_pos/features/clients/client_form_page.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 
 class ClientListPage extends StatefulWidget {
   const ClientListPage({super.key, this.titre = 'Clients', this.filtreInitial = FiltreClient.tous});
@@ -119,11 +121,16 @@ class _ClientListPageState extends State<ClientListPage> {
                             return Card(
                               child: ListTile(
                                 onTap: () => _ouvrir(ClientDetailPage(clientId: c.id)),
-                                leading: CircleAvatar(
-                                  backgroundColor: (c.encoursDepasse ? AppColors.supprimer : AppColors.vente)
-                                      .withValues(alpha: 0.12),
-                                  child: Icon(c.estComptoir ? Icons.storefront : Icons.person,
-                                      color: c.encoursDepasse ? AppColors.supprimer : AppColors.vente),
+                                // Tâche 6 : photo du client comme avatar (sinon icône)
+                                leading: VignettePhoto(
+                                  chemin: PhotoService.instance.photoClient(c.id),
+                                  taille: 42,
+                                  repli: CircleAvatar(
+                                    backgroundColor: (c.encoursDepasse ? AppColors.supprimer : AppColors.vente)
+                                        .withValues(alpha: 0.12),
+                                    child: Icon(c.estComptoir ? Icons.storefront : Icons.person,
+                                        color: c.encoursDepasse ? AppColors.supprimer : AppColors.vente),
+                                  ),
                                 ),
                                 title: Text(c.nom,
                                     maxLines: 1,

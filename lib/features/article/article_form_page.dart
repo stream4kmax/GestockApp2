@@ -15,13 +15,16 @@ import 'package:flutter/material.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/utils/ids.dart';
+import 'package:gestock_pos/core/widgets/alerte_perte.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/article.dart';
 import 'package:gestock_pos/data/models/fournisseur.dart';
 import 'package:gestock_pos/data/repositories/article_repository.dart';
 import 'package:gestock_pos/data/repositories/fournisseur_repository.dart';
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class ArticleFormPage extends StatefulWidget {
@@ -62,6 +65,11 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
   bool _pret = false;
   bool _enregistrement = false;
 
+  // Tâche 6 : photo de l'article
+  String? _imagePath;   // photo enregistrée (chemin dans le stockage interne)
+  String? _imageTemp;   // nouvelle photo choisie, copiée à l'enregistrement
+  bool _imageSupprimee = false;
+
   static const _unites = ['U', 'kg', 'g', 'L', 'm', 'Carton', 'Paquet', 'Boîte'];
 
   bool get _creation => widget.article == null;
@@ -92,6 +100,7 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
       _familleId = a.familleId;
       _fournisseurId = a.fournisseurId;
       _tva = a.tauxTva;
+      _imagePath = a.imagePath;
     } else {
       _code.text = await _repo.prochainCode();
       _fournisseurId = widget.fournisseurIdParDefaut;
@@ -123,10 +132,37 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
       if (mounted) afficherMessage(context, 'Le code « $code » est déjà utilisé.', erreur: true);
       return;
     }
+    // Tâche 3 : prix de vente (détail ET gros) comparés au prix d'achat
+    if (!mounted) return;
+    final continuer = await confirmerPrixVente(
+      context,
+      designation: _designation.text.trim(),
+      prixAchatHt: _n(_prixAchat),
+      prix: [
+        PrixAVerifier('Prix de détail HT', _n(_prixDetail)),
+        PrixAVerifier('Prix de gros HT', _n(_prixGros)),
+      ],
+    );
+    if (!continuer || !mounted) return;
     setState(() => _enregistrement = true);
 
+    final id = widget.article?.id ?? nouvelId();
+
+    // Tâche 6 : la photo est copiée dans le stockage interne ; seul le chemin va en base
+    String? image = _imageSupprimee ? null : _imagePath;
+    try {
+      if (_imageTemp != null) {
+        image = await PhotoService.instance.enregistrerArticle(id, _imageTemp!, ancienChemin: _imagePath);
+      } else if (_imageSupprimee) {
+        await PhotoService.instance.supprimerFichier(_imagePath);
+      }
+    } catch (_) {
+      // Un problème de photo ne doit pas empêcher d'enregistrer l'article
+    }
+
     final article = Article(
-      id: widget.article?.id ?? nouvelId(),
+      id: id,
+      imagePath: image,
       code: code,
       codeBarre: _codeBarre.text.trim(),
       designation: _designation.text.trim(),
@@ -153,6 +189,31 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
       if (mounted) afficherMessage(context, 'Erreur : $e', erreur: true);
     } finally {
       if (mounted) setState(() => _enregistrement = false);
+    }
+  }
+
+  /// Tâche 6 : prendre / choisir / supprimer la photo.
+  Future<void> _changerPhoto() async {
+    final aPhoto = _imageTemp != null || (!_imageSupprimee && _imagePath != null);
+    final action = await choisirActionPhoto(context, aDejaUnePhoto: aPhoto);
+    if (action == null || !mounted) return;
+    if (action == ActionPhoto.supprimer) {
+      setState(() {
+        _imageTemp = null;
+        _imageSupprimee = true;
+      });
+      return;
+    }
+    try {
+      final chemin = await PhotoService.instance.choisir(sourcePour(action)!);
+      if (chemin != null && mounted) {
+        setState(() {
+          _imageTemp = chemin;
+          _imageSupprimee = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) afficherMessage(context, 'Photo impossible : $e', erreur: true);
     }
   }
 
@@ -188,6 +249,19 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
                 children: [
+                  // Tâche 6 : photo de l'article (affichée dans le POS)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: ZonePhoto(
+                      chemin: _imageTemp ?? (_imageSupprimee ? null : _imagePath),
+                      rond: false,
+                      repli: Container(
+                        color: AppColors.article.withValues(alpha: 0.12),
+                        child: const Icon(Icons.inventory_2, size: 44, color: AppColors.article),
+                      ),
+                      onTap: _changerPhoto,
+                    ),
+                  ),
                   _Section('Identification', [
                     TextFormField(
                       controller: _designation,

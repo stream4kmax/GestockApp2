@@ -57,6 +57,9 @@ class Reglement {
     required this.mode,
     this.reference,
     this.documentNumero,
+    this.tiersId,
+    this.tiersType,
+    this.notes,
   });
   final String id;
   final DateTime date;
@@ -66,6 +69,14 @@ class Reglement {
   final String mode;
   final String? reference;
   final String? documentNumero;
+  // Tâche 4 : informations nécessaires à l'annulation / modification
+  final String? tiersId;
+  final String? tiersType;
+  final String? notes;
+
+  /// Règlement annulé (marqué « [ANNULÉ] ») ou contre-écriture d'annulation.
+  bool get estAnnule => (notes ?? '').startsWith('[ANNULÉ]');
+  bool get estAnnulation => (reference ?? '').startsWith('ANNUL:');
 
   String get modeLibelle => mode == 'AJUSTEMENT'
       ? 'Ajustement de solde'
@@ -292,6 +303,9 @@ class TresorerieRepository {
               mode: r['mode'] as String,
               reference: r['reference'] as String?,
               documentNumero: r['doc_numero'] as String?,
+              tiersId: r['tiers_id'] as String?,
+              tiersType: r['tiers_type'] as String?,
+              notes: r['notes'] as String?,
             ))
         .toList();
   }

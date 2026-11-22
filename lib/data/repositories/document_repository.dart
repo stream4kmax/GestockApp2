@@ -45,6 +45,7 @@ class DocumentResume {
 
   double get resteAPayer => totalTtc - montantPaye;
   bool get estSolde => resteAPayer <= 0.009;
+  bool get estAnnule => statut == 'ANNULE'; // Tâche 4
 
   factory DocumentResume.fromMap(Map<String, Object?> m) => DocumentResume(
         id: m['id'] as String,
@@ -109,11 +110,12 @@ class DocumentRepository {
     DateTime? fin,
     String? tiersId,
     int limite = 300,
+    bool inclureAnnules = false, // Tâche 4 : l'historique peut montrer les ventes annulées
   }) async {
     final db = await DatabaseHelper.instance.database;
     final conditions = <String>[
       'deleted = 0',
-      "statut <> 'ANNULE'",
+      if (!inclureAnnules) "statut <> 'ANNULE'",
       'type_doc IN (${List.filled(types.length, '?').join(',')})',
     ];
     final args = <Object?>[...types.map((t) => t.prefixe)];

@@ -14,6 +14,7 @@ import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/message_sheet.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
@@ -21,6 +22,7 @@ import 'package:gestock_pos/data/repositories/reference_repository.dart';
 import 'package:gestock_pos/features/clients/client_form_page.dart';
 import 'package:gestock_pos/features/tresorerie/ajuster_solde_dialog.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 
 class ClientDetailPage extends StatefulWidget {
   const ClientDetailPage({super.key, required this.clientId});
@@ -62,7 +64,7 @@ class _ClientDetailPageState extends State<ClientDetailPage> {
           ModeleMessage('Relance paiement', 'RELANCE',
               MessagingService.messageRelance(nomClient: c.nom, solde: c.solde, societe: _societe)),
         ModeleMessage('Promotion', 'PROMO', MessagingService.messagePromotion(nomClient: c.nom, societe: _societe)),
-        ModeleMessage('Message libre', 'MESSAGE', 'Bonjour ${c.nom},\n\n'),
+        ModeleMessage('Message libre', 'MESSAGE', MessagingService.messageLibre(nom: c.nom, societe: _societe)), // Tâche 5
       ];
 
   Future<void> _envoyerFacture(Client c, DocumentResume d) async {
@@ -117,6 +119,33 @@ class _ClientDetailPageState extends State<ClientDetailPage> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
+            // --- Tâche 6 : photo du client (appui = changer) ---
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: ZonePhoto(
+                chemin: PhotoService.instance.photoClient(c.id),
+                taille: 88,
+                repli: CircleAvatar(
+                  backgroundColor: AppColors.vente.withValues(alpha: 0.12),
+                  child: Icon(c.estComptoir ? Icons.storefront : Icons.person, size: 44, color: AppColors.vente),
+                ),
+                onTap: () async {
+                  final action =
+                      await choisirActionPhoto(context, aDejaUnePhoto: PhotoService.instance.photoClient(c.id) != null);
+                  if (action == null) return;
+                  try {
+                    if (action == ActionPhoto.supprimer) {
+                      await PhotoService.instance.supprimerClient(c.id);
+                    } else {
+                      final tmp = await PhotoService.instance.choisir(sourcePour(action)!);
+                      if (tmp != null) await PhotoService.instance.enregistrerClient(c.id, tmp);
+                    }
+                    if (mounted) setState(() {});
+                  } catch (_) {}
+                },
+              ),
+            ),
+
             // --- Solde ---
             if (!c.estComptoir)
               Padding(

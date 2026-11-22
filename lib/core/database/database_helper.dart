@@ -20,7 +20,7 @@ class DatabaseHelper {
   /// Incrémenter ce numéro à chaque modification du schéma, puis écrire la
   /// migration correspondante dans _onUpgrade (ne jamais modifier onCreate seul,
   /// sinon les utilisateurs existants n'auraient pas les nouvelles colonnes).
-  static const int _version = 2; // v2 : prix de gros, fournisseurs, bénéfice
+  static const int _version = 3; // v2 : prix de gros, fournisseurs, bénéfice · v3 : index (Tâche 7)
 
   Database? _db;
 
@@ -49,6 +49,10 @@ class DatabaseHelper {
     for (final sql in DatabaseSchema.createStatements) {
       batch.execute(sql);
     }
+    // Tâche 7 : index de performance
+    for (final sql in DatabaseSchema.indexV3) {
+      batch.execute(sql);
+    }
     await batch.commit(noResult: true);
 
     // Données de départ : société, TVA, client comptoir, articles de démo…
@@ -69,7 +73,15 @@ class DatabaseHelper {
       // Fournisseurs de démonstration (seulement si la table est vide)
       await DatabaseSeed.fournisseursDemo(db);
     }
-    // if (oldVersion < 3) { ... prochaine migration ... }
+    if (oldVersion < 3) {
+      // Tâche 7 : uniquement des index (aucune donnée ni structure de table modifiée)
+      final batch = db.batch();
+      for (final sql in DatabaseSchema.indexV3) {
+        batch.execute(sql);
+      }
+      await batch.commit(noResult: true);
+    }
+    // if (oldVersion < 4) { ... prochaine migration ... }
   }
 
   /// Ferme la base (utile pour les tests ou une restauration de sauvegarde).

@@ -11,7 +11,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
+import 'package:gestock_pos/core/widgets/alerte_perte.dart';
 import 'package:gestock_pos/data/models/ligne_panier.dart';
 import 'package:gestock_pos/features/vente/cart_provider.dart';
 import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
@@ -119,6 +121,12 @@ class CartSheet extends StatelessWidget {
 }
 
 /// Une ligne du panier.
+/// Tâche 1 : la quantité ET le prix sont modifiables directement :
+///  • appui sur la QUANTITÉ (au centre) → saisie rapide (ex. 1,5 kg) ;
+///  • appui sur la ligne → quantité, prix HT ou TTC, remise ;
+///  • « prix modifié » s'affiche si le prix diffère du prix de la fiche.
+/// Tâche 3 : alerte « vente à perte » avant d'appliquer un prix trop bas.
+/// Les totaux se recalculent instantanément (CartProvider.notifyListeners).
 class _LigneTile extends StatelessWidget {
   const _LigneTile({required this.ligne});
   final LignePanier ligne;
@@ -128,6 +136,9 @@ class _LigneTile extends StatelessWidget {
     final cart = context.read<CartProvider>();
     final id = ligne.article.id;
     final pas = ligne.article.unite == 'U' ? 1.0 : 0.5; // vrac : pas de 0,5
+    final prixFiche = ligne.article.prixHtPour(cart.tarif);
+    final prixModifie = round2(prixFiche) != round2(ligne.prixUnitaireHt);
+    final perte = estAPerte(ligne.prixUnitaireHt * (1 - ligne.remisePct / 100), ligne.article.prixAchatHt);
 
     return Dismissible(
       key: ValueKey(id),
@@ -142,10 +153,20 @@ class _LigneTile extends StatelessWidget {
       child: ListTile(
         onTap: () => _editerLigne(context, cart),
         title: Text(ligne.article.designation, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          '${fmtMonnaie(ligne.prixUnitaireHt)} HT'
-          '${ligne.remisePct > 0 ? ' · −${fmtQte(ligne.remisePct)} %' : ''}'
-          '\n${fmtMonnaie(ligne.montantTtc)} TTC',
+        subtitle: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: '${fmtMonnaie(ligne.prixUnitaireHt)} HT'),
+            if (ligne.remisePct > 0) TextSpan(text: ' · −${fmtQte(ligne.remisePct)} %'),
+            if (prixModifie)
+              const TextSpan(
+                  text: ' · prix modifié', style: TextStyle(color: AppColors.alerte, fontWeight: FontWeight.w700)),
+            if (perte)
+              const TextSpan(
+                  text: ' · à perte', style: TextStyle(color: AppColors.supprimer, fontWeight: FontWeight.w800)),
+            TextSpan(
+                text: '\n${fmtMonnaie(ligne.montantTtc)} TTC  ✎',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
         ),
         isThreeLine: true,
         trailing: Row(
@@ -155,10 +176,20 @@ class _LigneTile extends StatelessWidget {
               icon: const Icon(Icons.remove_circle_outline),
               onPressed: () => _afficherErreur(context, cart.modifierQuantite(id, ligne.quantite - pas)),
             ),
-            SizedBox(
-              width: 36,
-              child: Text(fmtQte(ligne.quantite),
-                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+            // Appui sur la quantité = saisie directe (décimales acceptées)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _saisirQuantite(context, cart),
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.bordure),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(fmtQte(ligne.quantite),
+                    textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
             ),
             IconButton(
               icon: const Icon(Icons.add_circle_outline),
@@ -177,19 +208,54 @@ class _LigneTile extends StatelessWidget {
       ..showSnackBar(SnackBar(content: Text(erreur), backgroundColor: Theme.of(context).colorScheme.error));
   }
 
+  /// Saisie rapide de la quantité seule.
+  Future<void> _saisirQuantite(BuildContext context, CartProvider cart) async {
+    final ctrl = TextEditingController(text: fmtSaisie(ligne.quantite));
+    final q = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ligne.article.designation, maxLines: 2, overflow: TextOverflow.ellipsis),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: clavierDecimal,
+          inputFormatters: formatsDecimal(),
+          decoration: InputDecoration(labelText: 'Quantité', suffixText: ligne.article.unite),
+          onSubmitted: (v) => Navigator.pop(ctx, parseNombre(v)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, parseNombre(ctrl.text)), child: const Text('OK')),
+        ],
+      ),
+    );
+    if (q == null || !context.mounted) return;
+    _afficherErreur(context, cart.modifierQuantite(ligne.article.id, q));
+  }
+
   Future<void> _editerLigne(BuildContext context, CartProvider cart) async {
     final r = await showDialog<({double quantite, double prixHt, double remise})>(
       context: context,
       builder: (_) => _EditLigneDialog(ligne: ligne),
     );
     if (r == null || !context.mounted) return;
+
+    // Tâche 3 : prix net (après remise) comparé au prix d'achat
+    final ok = await confirmerPrixVente(
+      context,
+      designation: ligne.article.designation,
+      prixAchatHt: ligne.article.prixAchatHt,
+      prix: [PrixAVerifier('Prix de vente net HT', r.prixHt * (1 - r.remise / 100))],
+    );
+    if (!ok || !context.mounted) return;
+
     cart.modifierPrix(ligne.article.id, r.prixHt);
     cart.modifierRemise(ligne.article.id, r.remise);
     _afficherErreur(context, cart.modifierQuantite(ligne.article.id, r.quantite));
   }
 }
 
-/// Boîte de dialogue : quantité, prix unitaire HT, remise %.
+/// Boîte de dialogue : quantité, prix unitaire HT ↔ TTC (liés), remise %.
 class _EditLigneDialog extends StatefulWidget {
   const _EditLigneDialog({required this.ligne});
   final LignePanier ligne;
@@ -201,33 +267,86 @@ class _EditLigneDialog extends StatefulWidget {
 class _EditLigneDialogState extends State<_EditLigneDialog> {
   late final _qte = TextEditingController(text: fmtSaisie(widget.ligne.quantite));
   late final _prix = TextEditingController(text: fmtSaisie(widget.ligne.prixUnitaireHt));
+  late final _prixTtc = TextEditingController(
+      text: fmtSaisie(widget.ligne.prixUnitaireHt * (1 + widget.ligne.tauxTva / 100), decimales: 2));
   late final _remise = TextEditingController(text: fmtSaisie(widget.ligne.remisePct));
+
+  double get _coefTva => 1 + widget.ligne.tauxTva / 100;
 
   @override
   void dispose() {
     _qte.dispose();
     _prix.dispose();
+    _prixTtc.dispose();
     _remise.dispose();
     super.dispose();
+  }
+
+  // Les deux champs de prix restent synchronisés : on tape l'un, l'autre suit.
+  void _depuisHt(String v) {
+    final ht = parseNombre(v);
+    if (ht != null) _prixTtc.text = fmtSaisie(ht * _coefTva, decimales: 2);
+    setState(() {});
+  }
+
+  void _depuisTtc(String v) {
+    final ttc = parseNombre(v);
+    if (ttc != null) _prix.text = fmtSaisie(ttc / _coefTva);
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     const clavier = clavierDecimal; // Tâche 2 : clavier avec virgule
+    final a = widget.ligne.article;
+    final ht = parseNombre(_prix.text) ?? widget.ligne.prixUnitaireHt;
+    final remise = parseNombre(_remise.text) ?? 0;
+    final perte = estAPerte(ht * (1 - remise / 100), a.prixAchatHt);
+
     return AlertDialog(
-      title: Text(widget.ligne.article.designation),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(controller: _qte, keyboardType: clavier, inputFormatters: formatsDecimal(), autofocus: true,
-              decoration: InputDecoration(labelText: 'Quantité', suffixText: widget.ligne.article.unite)),
-          const SizedBox(height: 12),
-          TextField(controller: _prix, keyboardType: clavier, inputFormatters: formatsDecimal(),
-              decoration: const InputDecoration(labelText: 'Prix unitaire HT', suffixText: 'DA')),
-          const SizedBox(height: 12),
-          TextField(controller: _remise, keyboardType: clavier, inputFormatters: formatsDecimal(),
-              decoration: const InputDecoration(labelText: 'Remise', suffixText: '%')),
-        ],
+      title: Text(a.designation, maxLines: 2, overflow: TextOverflow.ellipsis),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: _qte, keyboardType: clavier, inputFormatters: formatsDecimal(), autofocus: true,
+                decoration: InputDecoration(labelText: 'Quantité', suffixText: a.unite)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: TextField(controller: _prix, keyboardType: clavier, inputFormatters: formatsDecimal(),
+                    onChanged: _depuisHt,
+                    decoration: const InputDecoration(labelText: 'Prix unitaire HT', suffixText: 'DA')),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(controller: _prixTtc, keyboardType: clavier, inputFormatters: formatsDecimal(),
+                    onChanged: _depuisTtc,
+                    decoration: const InputDecoration(labelText: 'Prix TTC', suffixText: 'DA')),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            TextField(controller: _remise, keyboardType: clavier, inputFormatters: formatsDecimal(),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Remise', suffixText: '%')),
+            const SizedBox(height: 10),
+            // Repère : prix de la fiche et prix d'achat
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Prix fiche : détail ${fmtMonnaie(a.prixVenteHt)} · gros ${fmtMonnaie(a.prixGrosHt)} HT\n'
+                'Prix d\'achat : ${fmtMonnaie(a.prixAchatHt)} HT',
+                style: const TextStyle(fontSize: 12, color: AppColors.texteSecondaire),
+              ),
+            ),
+            if (perte)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text('⚠ Prix inférieur au prix d\'achat',
+                    style: TextStyle(color: AppColors.supprimer, fontWeight: FontWeight.w800)),
+              ),
+          ],
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
@@ -235,7 +354,7 @@ class _EditLigneDialogState extends State<_EditLigneDialog> {
           onPressed: () => Navigator.pop(context, (
             quantite: parseNombre(_qte.text) ?? widget.ligne.quantite,
             prixHt: parseNombre(_prix.text) ?? widget.ligne.prixUnitaireHt,
-            remise: parseNombre(_remise.text) ?? 0,
+            remise: (parseNombre(_remise.text) ?? 0).clamp(0, 100).toDouble(),
           )),
           child: const Text('Valider'),
         ),

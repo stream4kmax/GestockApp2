@@ -22,6 +22,7 @@ import 'package:gestock_pos/core/database/database_helper.dart';
 import 'package:gestock_pos/core/settings/app_settings.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/utils/ids.dart';
+import 'package:gestock_pos/services/modeles_messages.dart';
 
 enum CanalMessage { whatsapp, sms }
 
@@ -164,66 +165,63 @@ class MessagingService {
     required double montantPaye,
     required String societe,
   }) {
-    final b = StringBuffer()
-      ..writeln('Bonjour ${_nom(nomClient)},')
-      ..writeln()
-      ..writeln('Voici le récapitulatif de votre ${typeDocument.toLowerCase()} N° $numero '
-          'du ${fmtDate(date)} :')
-      ..writeln();
-    for (final l in lignes) {
-      b.writeln('• ${l.designation} × ${fmtQte(l.quantite)} = ${fmtMonnaie(l.montantTtc)}');
-    }
+    // Tâche 5 : le texte vient du modèle « facture » (personnalisable)
     final reste = round2(totalTtc - montantPaye);
-    b
-      ..writeln()
-      ..writeln('Total HT : ${fmtMonnaie(totalHt)}')
-      ..writeln('TVA : ${fmtMonnaie(totalTva)}')
-      ..writeln('*Total TTC : ${fmtMonnaie(totalTtc)}*') // *gras* dans WhatsApp
-      ..writeln('Payé : ${fmtMonnaie(montantPaye)}');
-    if (reste > 0) b.writeln('Reste à payer : ${fmtMonnaie(reste)}');
-    b
-      ..writeln()
-      ..writeln('Merci pour votre confiance.');
-    if (societe.isNotEmpty) b.write(societe);
-    return b.toString().trim();
+    return ModelesMessages.instance.construire('facture', {
+      ..._communs(nom: _nom(nomClient), societe: societe),
+      '[Nom_Client]': _nom(nomClient),
+      '[Type_Document]': typeDocument.toLowerCase(),
+      '[Numero]': numero,
+      '[Date]': fmtDate(date),
+      '[Lignes]': lignes.map((l) => '• ${l.designation} × ${fmtQte(l.quantite)} = ${fmtMonnaie(l.montantTtc)}').join('\n'),
+      '[Total_HT]': fmtMonnaie(totalHt),
+      '[TVA]': fmtMonnaie(totalTva),
+      '[Montant_Total]': fmtMonnaie(totalTtc),
+      '[Montant_Paye]': fmtMonnaie(montantPaye),
+      '[Reste_A_Payer]': fmtMonnaie(reste > 0 ? reste : 0),
+      '[Ligne_Reste]': reste > 0 ? 'Reste à payer : ${fmtMonnaie(reste)}' : '',
+    });
   }
 
-  /// Relance de paiement (solde client).
+  /// Relance de paiement (solde client) — modèle « relance ».
   static String messageRelance({required String nomClient, required double solde, required String societe}) =>
-      'Bonjour ${_nom(nomClient)},\n\n'
-      'Sauf erreur de notre part, votre compte présente un solde de ${fmtMonnaie(solde)} '
-      'restant à régler.\n'
-      'Merci de bien vouloir procéder au règlement dès que possible.\n\n'
-      'Cordialement,\n$societe';
+      ModelesMessages.instance.construire('relance', {
+        ..._communs(nom: _nom(nomClient), societe: societe),
+        '[Nom_Client]': _nom(nomClient),
+        '[Solde]': fmtMonnaie(solde),
+        '[Reste_A_Payer]': fmtMonnaie(solde),
+      });
 
-  /// Promotion / information commerciale.
+  /// Promotion / information commerciale — modèle « promo ».
   static String messagePromotion({required String nomClient, required String societe}) =>
-      'Bonjour ${_nom(nomClient)},\n\n'
-      'Profitez de nos nouvelles offres cette semaine chez $societe ! '
-      'Passez nous voir ou répondez à ce message pour commander.\n\n'
-      'À bientôt !';
+      ModelesMessages.instance.construire('promo', {
+        ..._communs(nom: _nom(nomClient), societe: societe),
+        '[Nom_Client]': _nom(nomClient),
+      });
 
-  /// Bon de commande de réapprovisionnement envoyé à un fournisseur.
+  /// Début d'un message libre — modèle « libre » (client ou fournisseur).
+  /// Un espace final est conservé pour que l'utilisateur continue d'écrire.
+  static String messageLibre({required String nom, required String societe}) =>
+      '${ModelesMessages.instance.construire('libre', {..._communs(nom: _nom(nom), societe: societe)})}\n\n';
+
+  /// Bon de commande envoyé à un fournisseur — modèle « commande ».
   static String messageCommandeFournisseur({
     required String nomFournisseur,
     required List<({String designation, double quantite, String unite})> lignes,
     required String societe,
-  }) {
-    final b = StringBuffer()
-      ..writeln('Bonjour ${_nom(nomFournisseur)},')
-      ..writeln()
-      ..writeln('Merci de nous préparer la commande suivante :')
-      ..writeln();
-    for (final l in lignes) {
-      b.writeln('• ${l.designation} : ${fmtQte(l.quantite)} ${l.unite}');
-    }
-    b
-      ..writeln()
-      ..writeln('Merci de nous confirmer la disponibilité et le délai de livraison.')
-      ..writeln()
-      ..write('Cordialement,\n$societe');
-    return b.toString().trim();
-  }
+  }) =>
+      ModelesMessages.instance.construire('commande', {
+        ..._communs(nom: _nom(nomFournisseur), societe: societe),
+        '[Nom_Fournisseur]': nomFournisseur,
+        '[Lignes]': lignes.map((l) => '• ${l.designation} : ${fmtQte(l.quantite)} ${l.unite}'.trim()).join('\n'),
+      });
+
+  /// Balises disponibles dans tous les modèles.
+  static Map<String, String> _communs({required String nom, required String societe}) => {
+        '[Nom]': nom,
+        '[Societe]': societe,
+        '[Date_Jour]': fmtDate(DateTime.now()).split(' ').first,
+      };
 
   static String _nom(String nom) => nom == 'Client comptoir' ? 'cher client' : nom;
 }

@@ -320,6 +320,22 @@ class DatabaseSchema {
     'UPDATE articles SET prix_gros_ht = ROUND(prix_vente_ht * 0.92, 2) WHERE prix_gros_ht IS NULL',
   ];
 
+  // ===========================================================================
+  //  Tâche 7 — INDEX DE PERFORMANCE (v3)
+  //  Uniquement des index : AUCUNE table ni colonne n'est modifiée.
+  //  Ils accélèrent les nouvelles requêtes : annulations (avoir lié à une
+  //  vente, contre-écritures de caisse), historique des règlements, journal
+  //  des mouvements par document.
+  // ===========================================================================
+  static const List<String> indexV3 = [
+    'CREATE INDEX IF NOT EXISTS idx_documents_source ON documents(document_source_id)',
+    'CREATE INDEX IF NOT EXISTS idx_documents_statut_date ON documents(statut, date_doc)',
+    'CREATE INDEX IF NOT EXISTS idx_reglements_document ON reglements(document_id)',
+    'CREATE INDEX IF NOT EXISTS idx_reglements_date ON reglements(tiers_type, date_reg)',
+    'CREATE INDEX IF NOT EXISTS idx_caisse_source ON mouvements_caisse(source_id)',
+    'CREATE INDEX IF NOT EXISTS idx_mvt_stock_document ON mouvements_stock(document_id)',
+  ];
+
   /// Liste des tables à synchroniser avec le cloud (étape 5).
   static const List<String> tablesSynchronisees = [
     'societe', 'taxes', 'commerciaux', 'points_vente', 'familles', 'articles',
