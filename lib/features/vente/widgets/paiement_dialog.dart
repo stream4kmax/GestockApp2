@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:gestock_pos/core/constants/mode_paiement.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/data/models/paiement.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class PaiementDialog extends StatefulWidget {
   const PaiementDialog({
@@ -32,7 +33,7 @@ class PaiementDialog extends StatefulWidget {
 class _PaiementDialogState extends State<PaiementDialog> {
   ModePaiement _mode = ModePaiement.especes;
   late final TextEditingController _ctrl =
-      TextEditingController(text: widget.total.toStringAsFixed(2));
+      TextEditingController(text: fmtSaisie(widget.total, decimales: 2));
 
   double get _recu => parseNombre(_ctrl.text) ?? 0;
   Paiement get _paiement => Paiement(mode: _mode, montantRecu: _mode == ModePaiement.credit ? 0 : _recu);
@@ -99,7 +100,8 @@ class _PaiementDialogState extends State<PaiementDialog> {
             if (_mode != ModePaiement.credit) ...[
               TextField(
                 controller: _ctrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: clavierDecimal,
+                inputFormatters: formatsDecimal(),
                 decoration: const InputDecoration(labelText: 'Montant reçu', suffixText: 'DA'),
                 onChanged: (_) => setState(() {}),
               ),
@@ -111,7 +113,7 @@ class _PaiementDialogState extends State<PaiementDialog> {
                     for (final v in _montantsRapides)
                       ActionChip(
                         label: Text(v == widget.total ? 'Exact' : fmtQte(v)),
-                        onPressed: () => setState(() => _ctrl.text = v.toStringAsFixed(2)),
+                        onPressed: () => setState(() => _ctrl.text = fmtSaisie(v, decimales: 2)),
                       ),
                   ],
                 ),

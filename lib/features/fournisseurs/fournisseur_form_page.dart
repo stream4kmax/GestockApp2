@@ -9,6 +9,7 @@ import 'package:gestock_pos/data/models/fournisseur.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/data/repositories/fournisseur_repository.dart';
 import 'package:gestock_pos/data/repositories/solde_repository.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class FournisseurFormPage extends StatefulWidget {
   const FournisseurFormPage({super.key, this.fournisseur});
@@ -96,6 +97,8 @@ class _FournisseurFormPageState extends State<FournisseurFormPage> {
         child: TextFormField(
           controller: c,
           keyboardType: clavier,
+          // Tâche 2 : virgule décimale sur les champs montants
+          inputFormatters: clavier == clavierDecimal ? formatsDecimal() : null,
           decoration: InputDecoration(labelText: label, prefixIcon: Icon(icone), helperText: aide),
           validator: obligatoire ? (v) => (v == null || v.trim().isEmpty) ? 'Obligatoire' : null : null,
         ),
@@ -121,7 +124,7 @@ class _FournisseurFormPageState extends State<FournisseurFormPage> {
             _champ(_rc, 'Registre du commerce', Icons.description),
             if (f == null)
               _champ(_detteAnterieure, 'Dette antérieure (DA)', Icons.history_edu,
-                  clavier: const TextInputType.numberWithOptions(decimal: true),
+                  clavier: clavierDecimal,
                   aide: 'Ce que vous devez déjà à ce fournisseur avant d\'utiliser l\'application'),
           ],
         ),

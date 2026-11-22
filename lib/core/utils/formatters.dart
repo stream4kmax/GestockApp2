@@ -20,9 +20,47 @@ String fmtDate(DateTime d) => DateFormat('dd/MM/yyyy HH:mm', 'fr_FR').format(d);
 /// INTEGER ; il suffira de changer ce helper et les modèles.
 double round2(num v) => (v * 100).roundToDouble() / 100;
 
-/// Convertit une saisie utilisateur en nombre : accepte "12,5", "12.5", "1 200".
-double? parseNombre(String saisie) => double.tryParse(saisie
-    // \s couvre aussi les espaces insécables du format français (U+00A0, U+202F)
-    .replaceAll(RegExp(r'\s'), '')
-    .replaceAll('DA', '')
-    .replaceAll(',', '.'));
+/// Convertit une saisie utilisateur en nombre (Tâche 2 : décimales).
+/// Accepte toutes les écritures courantes en Algérie :
+///   "10,5"  "10.5"  "1500,50"  "1 500,50"  "1.500,50"  "1,500.50"  "15 000 DA"
+/// Règles :
+///   • espaces (y compris insécables), "DA" et "%" sont ignorés ;
+///   • si virgule ET point sont présents, le DERNIER des deux est la décimale,
+///     l'autre sert de séparateur de milliers ;
+///   • "10," (saisie en cours) vaut 10.
+/// Renvoie null si la saisie n'est pas un nombre.
+double? parseNombre(String saisie) {
+  var s = saisie.replaceAll(RegExp(r'\s'), '').replaceAll(RegExp(r'DA|da|Da|%'), '');
+  if (s.isEmpty || s == '-' || s == ',' || s == '.') return null;
+
+  final derniereVirgule = s.lastIndexOf(',');
+  final dernierPoint = s.lastIndexOf('.');
+  if (derniereVirgule >= 0 && dernierPoint >= 0) {
+    s = derniereVirgule > dernierPoint
+        ? s.replaceAll('.', '').replaceAll(',', '.') // 1.500,50 → 1500.50
+        : s.replaceAll(',', '');                     // 1,500.50 → 1500.50
+  } else if (derniereVirgule >= 0) {
+    // Une seule virgule = décimale (10,5) ; plusieurs = milliers (1,500,000)
+    s = ','.allMatches(s).length > 1 ? s.replaceAll(',', '') : s.replaceAll(',', '.');
+  } else if ('.'.allMatches(s).length > 1) {
+    s = s.replaceAll('.', ''); // 1.500.000
+  }
+  if (s.endsWith('.')) s = s.substring(0, s.length - 1);
+  return double.tryParse(s);
+}
+
+/// Valeur prête à être MODIFIÉE dans un champ de saisie (Tâche 2) :
+/// virgule décimale, aucun séparateur de milliers, zéros inutiles retirés.
+///   1500.5 → "1500,5"   10.0 → "10"   1.25 → "1,25"   0.125 (3 déc.) → "0,125"
+/// À utiliser pour pré-remplir les champs (au lieu de toStringAsFixed, qui
+/// met un POINT et provoquait la perte des décimales).
+String fmtSaisie(num? v, {int decimales = 3}) {
+  if (v == null) return '';
+  var t = v.toDouble().toStringAsFixed(decimales);
+  if (t.contains('.')) {
+    t = t.replaceFirst(RegExp(r'0+$'), '');
+    if (t.endsWith('.')) t = t.substring(0, t.length - 1);
+  }
+  if (t == '-0') t = '0';
+  return t.replaceAll('.', ',');
+}

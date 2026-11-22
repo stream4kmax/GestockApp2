@@ -8,6 +8,7 @@ import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/data/repositories/solde_repository.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 /// Renvoie true si le solde a été modifié.
 Future<bool> ajusterSoldeDialog(
@@ -17,7 +18,7 @@ Future<bool> ajusterSoldeDialog(
   required String tiersNom,
   required double soldeActuel,
 }) async {
-  final nouveau = TextEditingController(text: soldeActuel.toStringAsFixed(2));
+  final nouveau = TextEditingController(text: fmtSaisie(soldeActuel, decimales: 2));
   final motif = TextEditingController();
   final client = tiersType == 'C';
 
@@ -37,7 +38,8 @@ Future<bool> ajusterSoldeDialog(
               TextField(
                 controller: nouveau,
                 autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: clavierDecimal,
+                inputFormatters: formatsDecimal(),
                 decoration: const InputDecoration(labelText: 'Nouveau solde', suffixText: 'DA'),
                 onChanged: (_) => setState(() {}),
               ),

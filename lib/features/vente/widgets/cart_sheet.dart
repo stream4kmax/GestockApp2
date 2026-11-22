@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/data/models/ligne_panier.dart';
 import 'package:gestock_pos/features/vente/cart_provider.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class CartSheet extends StatelessWidget {
   const CartSheet({super.key});
@@ -91,7 +92,7 @@ class CartSheet extends StatelessWidget {
   }
 
   Future<void> _editerRemiseGlobale(BuildContext context, CartProvider cart) async {
-    final ctrl = TextEditingController(text: fmtQte(cart.remiseGlobalePct));
+    final ctrl = TextEditingController(text: fmtSaisie(cart.remiseGlobalePct));
     final pct = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -99,7 +100,8 @@ class CartSheet extends StatelessWidget {
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: clavierDecimal,
+          inputFormatters: formatsDecimal(),
           decoration: const InputDecoration(labelText: 'Remise', suffixText: '%'),
         ),
         actions: [
@@ -197,9 +199,9 @@ class _EditLigneDialog extends StatefulWidget {
 }
 
 class _EditLigneDialogState extends State<_EditLigneDialog> {
-  late final _qte = TextEditingController(text: fmtQte(widget.ligne.quantite));
-  late final _prix = TextEditingController(text: widget.ligne.prixUnitaireHt.toStringAsFixed(2));
-  late final _remise = TextEditingController(text: fmtQte(widget.ligne.remisePct));
+  late final _qte = TextEditingController(text: fmtSaisie(widget.ligne.quantite));
+  late final _prix = TextEditingController(text: fmtSaisie(widget.ligne.prixUnitaireHt));
+  late final _remise = TextEditingController(text: fmtSaisie(widget.ligne.remisePct));
 
   @override
   void dispose() {
@@ -211,19 +213,19 @@ class _EditLigneDialogState extends State<_EditLigneDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const clavier = TextInputType.numberWithOptions(decimal: true);
+    const clavier = clavierDecimal; // Tâche 2 : clavier avec virgule
     return AlertDialog(
       title: Text(widget.ligne.article.designation),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(controller: _qte, keyboardType: clavier, autofocus: true,
+          TextField(controller: _qte, keyboardType: clavier, inputFormatters: formatsDecimal(), autofocus: true,
               decoration: InputDecoration(labelText: 'Quantité', suffixText: widget.ligne.article.unite)),
           const SizedBox(height: 12),
-          TextField(controller: _prix, keyboardType: clavier,
+          TextField(controller: _prix, keyboardType: clavier, inputFormatters: formatsDecimal(),
               decoration: const InputDecoration(labelText: 'Prix unitaire HT', suffixText: 'DA')),
           const SizedBox(height: 12),
-          TextField(controller: _remise, keyboardType: clavier,
+          TextField(controller: _remise, keyboardType: clavier, inputFormatters: formatsDecimal(),
               decoration: const InputDecoration(labelText: 'Remise', suffixText: '%')),
         ],
       ),

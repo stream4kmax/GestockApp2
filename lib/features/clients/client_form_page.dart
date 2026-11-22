@@ -10,6 +10,7 @@ import 'package:gestock_pos/core/widgets/relief_3d.dart';
 import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/solde_repository.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class ClientFormPage extends StatefulWidget {
   const ClientFormPage({super.key, this.client});
@@ -33,7 +34,7 @@ class _ClientFormPageState extends State<ClientFormPage> {
   late final _nif = TextEditingController(text: c?.nif);
   late final _rc = TextEditingController(text: c?.rc);
   late final _plafond =
-      TextEditingController(text: (c?.plafondCredit ?? 0) == 0 ? '' : c!.plafondCredit.toStringAsFixed(0));
+      TextEditingController(text: (c?.plafondCredit ?? 0) == 0 ? '' : fmtSaisie(c!.plafondCredit, decimales: 2));
   late TypeTarif _tarif = c?.typeTarif ?? TypeTarif.detail;
   final _creditAnterieur = TextEditingController(); // v2c : dette existante avant l'appli
   bool _enregistrement = false;
@@ -105,6 +106,8 @@ class _ClientFormPageState extends State<ClientFormPage> {
         child: TextFormField(
           controller: ctrl,
           keyboardType: clavier,
+          // Tâche 2 : virgule décimale sur les champs montants
+          inputFormatters: clavier == clavierDecimal ? formatsDecimal() : null,
           decoration: InputDecoration(labelText: label, prefixIcon: Icon(icone), helperText: aide),
           validator: obligatoire ? (v) => (v == null || v.trim().isEmpty) ? 'Obligatoire' : null : null,
         ),
@@ -130,11 +133,11 @@ class _ClientFormPageState extends State<ClientFormPage> {
             _champ(_nif, 'NIF', Icons.badge),
             _champ(_rc, 'Registre du commerce', Icons.description),
             _champ(_plafond, 'Plafond de crédit (DA)', Icons.credit_score,
-                clavier: TextInputType.number, aide: 'Vide = pas de limite'),
+                clavier: clavierDecimal, aide: 'Vide = pas de limite'),
             // v2c : uniquement à la création ; ensuite « Ajuster le solde » sur la fiche
             if (c == null)
               _champ(_creditAnterieur, 'Crédit antérieur (DA)', Icons.history_edu,
-                  clavier: const TextInputType.numberWithOptions(decimal: true),
+                  clavier: clavierDecimal,
                   aide: 'Ce que le client vous doit déjà avant d\'utiliser l\'application'),
             const Text('Tarif appliqué par défaut au POS', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),

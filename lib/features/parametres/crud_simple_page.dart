@@ -15,6 +15,7 @@ import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/utils/ids.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 enum TypeChamp { texte, nombre, telephone, booleen }
 
@@ -229,7 +230,7 @@ class _FormulaireCrudState extends State<_FormulaireCrud> {
       } else if (ch.type == TypeChamp.nombre) {
         final n = (v as num?)?.toDouble();
         _ctrl[ch.cle] = TextEditingController(
-            text: n == null ? '' : (n == n.roundToDouble() ? n.toInt().toString() : n.toString()));
+            text: n == null ? '' : fmtSaisie(n));
       } else {
         _ctrl[ch.cle] = TextEditingController(text: v as String? ?? '');
       }
@@ -289,10 +290,11 @@ class _FormulaireCrudState extends State<_FormulaireCrud> {
                     : TextFormField(
                         controller: _ctrl[ch.cle],
                         keyboardType: switch (ch.type) {
-                          TypeChamp.nombre => const TextInputType.numberWithOptions(decimal: true),
+                          TypeChamp.nombre => clavierDecimal,
                           TypeChamp.telephone => TextInputType.phone,
                           _ => TextInputType.text,
                         },
+                        inputFormatters: ch.type == TypeChamp.nombre ? formatsDecimal() : null,
                         decoration: InputDecoration(
                           labelText: '${ch.libelle}${ch.obligatoire ? ' *' : ''}',
                           suffixText: ch.suffixe,

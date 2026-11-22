@@ -22,6 +22,7 @@ import 'package:gestock_pos/data/models/fournisseur.dart';
 import 'package:gestock_pos/data/repositories/article_repository.dart';
 import 'package:gestock_pos/data/repositories/fournisseur_repository.dart';
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class ArticleFormPage extends StatefulWidget {
   const ArticleFormPage({super.key, this.article, this.fournisseurIdParDefaut});
@@ -82,11 +83,11 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
       _designation.text = a.designation;
       _code.text = a.code;
       _codeBarre.text = a.codeBarre ?? '';
-      _prixAchat.text = a.prixAchatHt.toStringAsFixed(2);
-      _prixDetail.text = a.prixVenteHt.toStringAsFixed(2);
-      _prixGros.text = a.prixGrosHt.toStringAsFixed(2);
-      _stock.text = fmtQte(a.stock).replaceAll(' ', '').replaceAll(' ', '');
-      _stockMin.text = fmtQte(a.stockMin);
+      _prixAchat.text = fmtSaisie(a.prixAchatHt);
+      _prixDetail.text = fmtSaisie(a.prixVenteHt);
+      _prixGros.text = fmtSaisie(a.prixGrosHt);
+      _stock.text = fmtSaisie(a.stock); // Tâche 2 : virgule, décimales conservées
+      _stockMin.text = fmtSaisie(a.stockMin);
       _unite = _unites.contains(a.unite) ? a.unite : 'U';
       _familleId = a.familleId;
       _fournisseurId = a.fournisseurId;
@@ -114,9 +115,6 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
   }
 
   double _n(TextEditingController c) => parseNombre(c.text) ?? 0;
-
-  /// 12.0 → "12" ; 2.5 → "2.5" (format simple, facile à modifier au clavier)
-  static String _brut(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
   Future<void> _enregistrer() async {
     if (!_form.currentState!.validate()) return;
@@ -246,7 +244,8 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                   _Section('Prix (hors taxes)', [
                     TextFormField(
                       controller: _prixAchat,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: clavierDecimal,
+                      inputFormatters: formatsDecimal(),
                       decoration: const InputDecoration(
                           labelText: 'Prix d\'achat HT *', suffixText: 'DA', prefixIcon: Icon(Icons.shopping_basket)),
                       validator: (v) => validerNombre(v),
@@ -254,13 +253,15 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                     _Ligne2(
                       TextFormField(
                         controller: _prixDetail,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: clavierDecimal,
+                        inputFormatters: formatsDecimal(),
                         decoration: const InputDecoration(labelText: 'Vente DÉTAIL HT *', suffixText: 'DA'),
                         validator: (v) => validerNombre(v),
                       ),
                       TextFormField(
                         controller: _prixGros,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: clavierDecimal,
+                        inputFormatters: formatsDecimal(),
                         decoration: const InputDecoration(labelText: 'Vente GROS HT *', suffixText: 'DA'),
                         validator: (v) => validerNombre(v),
                       ),
@@ -284,7 +285,8 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                     _Ligne2(
                       TextFormField(
                         controller: _stock,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                        keyboardType: clavierDecimalSigne,
+                        inputFormatters: formatsDecimal(negatif: true),
                         decoration: InputDecoration(
                           labelText: _creation ? 'Stock initial' : 'Stock actuel',
                           suffixText: _unite,
@@ -294,7 +296,8 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                       ),
                       TextFormField(
                         controller: _stockMin,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: clavierDecimal,
+                        inputFormatters: formatsDecimal(),
                         decoration: InputDecoration(
                           labelText: 'Seuil d\'alerte',
                           suffixText: _unite,

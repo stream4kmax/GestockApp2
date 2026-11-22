@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class CalculatricePage extends StatelessWidget {
   const CalculatricePage({super.key});
@@ -271,14 +272,16 @@ class _MargeState extends State<_Marge> {
     return ListView(padding: const EdgeInsets.all(16), children: [
       TextField(
         controller: _achat,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: clavierDecimal,
+        inputFormatters: formatsDecimal(),
         decoration: const InputDecoration(labelText: 'Prix d\'achat HT', suffixText: 'DA'),
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: 12),
       TextField(
         controller: _marge,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: clavierDecimal,
+        inputFormatters: formatsDecimal(),
         decoration: const InputDecoration(labelText: 'Marge souhaitée', suffixText: '%'),
         onChanged: (_) => setState(() {}),
       ),
@@ -293,7 +296,8 @@ class _MargeState extends State<_Marge> {
       const SizedBox(height: 8),
       TextField(
         controller: _vente,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: clavierDecimal,
+        inputFormatters: formatsDecimal(),
         decoration: const InputDecoration(labelText: 'Prix de vente HT pratiqué', suffixText: 'DA'),
         onChanged: (_) => setState(() {}),
       ),
@@ -342,7 +346,8 @@ class _HtTtcState extends State<_HtTtc> {
       const SizedBox(height: 12),
       TextField(
         controller: _montant,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: clavierDecimal,
+        inputFormatters: formatsDecimal(),
         decoration: InputDecoration(labelText: _depuisHt ? 'Montant HT' : 'Montant TTC', suffixText: 'DA'),
         onChanged: (_) => setState(() {}),
       ),

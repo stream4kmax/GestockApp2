@@ -14,6 +14,7 @@ import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
 import 'package:gestock_pos/data/repositories/tresorerie_repository.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class ReglementSheet extends StatefulWidget {
   const ReglementSheet({
@@ -62,8 +63,8 @@ class ReglementSheet extends StatefulWidget {
 
 class _ReglementSheetState extends State<ReglementSheet> {
   late final _montant = TextEditingController(
-      text: ((widget.montantSuggere ?? widget.solde) > 0 ? (widget.montantSuggere ?? widget.solde) : 0)
-          .toStringAsFixed(2));
+      text: fmtSaisie((widget.montantSuggere ?? widget.solde) > 0 ? (widget.montantSuggere ?? widget.solde) : 0,
+          decimales: 2));
   final _reference = TextEditingController();
   final _notes = TextEditingController();
   ModePaiement _mode = ModePaiement.especes;
@@ -126,7 +127,8 @@ class _ReglementSheetState extends State<ReglementSheet> {
           TextField(
             controller: _montant,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: clavierDecimal,
+            inputFormatters: formatsDecimal(),
             decoration: const InputDecoration(labelText: 'Montant', suffixText: 'DA', prefixIcon: Icon(Icons.payments)),
             onChanged: (_) => setState(() {}),
           ),

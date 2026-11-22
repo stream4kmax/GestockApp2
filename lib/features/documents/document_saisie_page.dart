@@ -32,6 +32,7 @@ import 'package:gestock_pos/data/repositories/reference_repository.dart';
 import 'package:gestock_pos/features/documents/article_picker_sheet.dart';
 import 'package:gestock_pos/features/vente/widgets/paiement_dialog.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class DocumentSaisiePage extends StatefulWidget {
   const DocumentSaisiePage({
@@ -143,9 +144,9 @@ class _DocumentSaisiePageState extends State<DocumentSaisiePage> {
   }
 
   Future<void> _editerLigne(LignePanier l) async {
-    final qte = TextEditingController(text: _brut(l.quantite));
-    final prix = TextEditingController(text: l.prixUnitaireHt.toStringAsFixed(2));
-    final tva = TextEditingController(text: _brut(l.tauxTva));
+    final qte = TextEditingController(text: fmtSaisie(l.quantite));
+    final prix = TextEditingController(text: fmtSaisie(l.prixUnitaireHt));
+    final tva = TextEditingController(text: fmtSaisie(l.tauxTva));
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -155,17 +156,20 @@ class _DocumentSaisiePageState extends State<DocumentSaisiePage> {
             TextField(
                 controller: qte,
                 autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: clavierDecimal,
+                inputFormatters: formatsDecimal(),
                 decoration: InputDecoration(labelText: 'Quantité', suffixText: l.article.unite)),
             const SizedBox(height: 12),
             TextField(
                 controller: prix,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: clavierDecimal,
+                inputFormatters: formatsDecimal(),
                 decoration: const InputDecoration(labelText: 'Prix d\'achat unitaire HT', suffixText: 'DA')),
             const SizedBox(height: 12),
             TextField(
                 controller: tva,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: clavierDecimal,
+                inputFormatters: formatsDecimal(),
                 decoration: const InputDecoration(labelText: 'TVA', suffixText: '%')),
           ]),
         ),
@@ -192,7 +196,6 @@ class _DocumentSaisiePageState extends State<DocumentSaisiePage> {
     tva.dispose();
   }
 
-  static String _brut(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
   // ------------------------------------------------------------ Fournisseur
 

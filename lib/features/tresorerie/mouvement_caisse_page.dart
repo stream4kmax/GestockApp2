@@ -17,6 +17,7 @@ import 'package:gestock_pos/core/widgets/periode_selecteur.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
 import 'package:gestock_pos/data/repositories/dashboard_repository.dart';
 import 'package:gestock_pos/data/repositories/tresorerie_repository.dart';
+import 'package:gestock_pos/core/widgets/saisie_decimale.dart';
 
 class MouvementCaissePage extends StatefulWidget {
   const MouvementCaissePage({super.key});
@@ -267,7 +268,8 @@ class _NouveauMouvementSheetState extends State<_NouveauMouvementSheet> {
           TextField(
             controller: _montant,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: clavierDecimal,
+            inputFormatters: formatsDecimal(),
             decoration: const InputDecoration(labelText: 'Montant', suffixText: 'DA', prefixIcon: Icon(Icons.payments)),
           ),
           const SizedBox(height: 12),
