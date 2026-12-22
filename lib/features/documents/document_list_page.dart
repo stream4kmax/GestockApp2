@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:gestock_pos/core/constants/type_document.dart';
+import 'package:gestock_pos/core/widgets/carte_duo.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
@@ -28,12 +29,15 @@ class DocumentListPage extends StatefulWidget {
     required this.types,
     this.typeNouveau,
     this.couleur = AppColors.vente,
+    this.bilan = false,
   });
 
   final String titre;
   final List<TypeDocument> types;
   final TypeDocument? typeNouveau; // null = pas de bouton « Nouveau »
   final Color couleur;
+  /// true = affiche en haut le chiffre d'affaires et le bénéfice de la période.
+  final bool bilan;
 
   @override
   State<DocumentListPage> createState() => _DocumentListPageState();
@@ -47,6 +51,9 @@ class _DocumentListPageState extends State<DocumentListPage> {
   bool _nonSoldes = false;
   List<DocumentResume> _docs = [];
   bool _chargement = true;
+  final _dashRepo = DashboardRepository();
+  StatsPeriode? _stats;
+  bool _montrer = false; // chiffres cachés par défaut
 
   bool get _avecPaiement => widget.types.any((t) => t.avecPaiement);
 
@@ -65,6 +72,7 @@ class _DocumentListPageState extends State<DocumentListPage> {
 
   Future<void> _charger() async {
     final (debut, fin) = bornesPeriode(_periode);
+    final stats = widget.bilan ? await _dashRepo.stats(debut, fin) : null;
     final res = await _repo.lister(
       types: widget.types,
       recherche: _recherche.text,
@@ -76,6 +84,7 @@ class _DocumentListPageState extends State<DocumentListPage> {
     if (!mounted) return;
     setState(() {
       _docs = res;
+      _stats = stats;
       _chargement = false;
     });
   }
@@ -87,6 +96,42 @@ class _DocumentListPageState extends State<DocumentListPage> {
       MaterialPageRoute(builder: (_) => t.estVente ? PosPage(type: t) : DocumentSaisiePage(type: t)),
     );
     _charger();
+  }
+
+  /// Bandeau du haut : chiffre d'affaires et bénéfice de la période, cachés par défaut.
+  Widget _bilanHaut(StatsPeriode s) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Column(children: [
+        Row(children: [
+          const Expanded(child: Text('Chiffres de la période', style: TextStyle(fontWeight: FontWeight.w800))),
+          IconButton(
+            tooltip: _montrer ? 'Cacher' : 'Afficher',
+            icon: Icon(_montrer ? Icons.visibility_off : Icons.visibility),
+            onPressed: () => setState(() => _montrer = !_montrer),
+          ),
+        ]),
+        CarteDuo(
+          titre: 'Chiffre d\'affaires',
+          icone: Icons.point_of_sale,
+          couleur: AppColors.vente,
+          ventesTotales: s.chiffreAffairesTtc,
+          encaisse: s.encaisse,
+          visible: _montrer,
+          pied: 'Ventes : ${s.nbVentes}',
+        ),
+        const SizedBox(height: 8),
+        CarteDuo(
+          titre: 'Bénéfice',
+          icone: Icons.trending_up,
+          couleur: s.benefice >= 0 ? AppColors.ajouter : AppColors.supprimer,
+          ventesTotales: s.benefice,
+          encaisse: s.beneficeEncaisse,
+          visible: _montrer,
+          pied: 'Marge : ${_montrer ? '${s.tauxMarge.toStringAsFixed(1)} %' : '••••••'}',
+        ),
+      ]),
+    );
   }
 
   @override
@@ -103,9 +148,10 @@ class _DocumentListPageState extends State<DocumentListPage> {
               label: const Text('Nouveau'),
             ),
       body: Column(children: [
+        if (widget.bilan && _stats != null) _bilanHaut(_stats!),
         ChampRecherche(
           controller: _recherche,
-          hint: 'N° de document ou nom…',
+          hint: 'N° de document, nom ou date (jj/mm/aaaa)…',
           onChanged: (_) {
             _debounce?.cancel();
             _debounce = Timer(const Duration(milliseconds: 300), _charger);

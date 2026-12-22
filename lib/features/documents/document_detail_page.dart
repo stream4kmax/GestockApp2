@@ -17,6 +17,8 @@ import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/message_sheet.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
 import 'package:gestock_pos/data/repositories/fournisseur_repository.dart';
@@ -194,6 +196,22 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // Photo du client acheteur (s'il en a une)
+                if (d.tiersType == 'C' && d.tiersId != null) ...[
+                  Row(children: [
+                    VignettePhoto(
+                      chemin: PhotoService.instance.photoClient(d.tiersId!),
+                      repli: const CircleAvatar(radius: 28, child: Icon(Icons.person)),
+                      taille: 56,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(d.tiersNom ?? 'Client',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  const Divider(height: 20),
+                ],
                 Text(d.type.libelle,
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.vente)),
                 const SizedBox(height: 6),

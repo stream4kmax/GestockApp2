@@ -102,6 +102,16 @@ class DocumentRepository {
   ///  • recherche  : numéro ou nom du tiers
   ///  • nonSoldes  : uniquement ceux dont il reste quelque chose à payer
   ///  • debut/fin  : période (optionnelle)
+  /// Transforme « 22/12/2026 » ou « 22-12-2026 » ou « 2026-12-22 » en « 2026-12-22 », sinon null.
+  static String? _dateIsoDepuisTexte(String q) {
+    final m = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$').firstMatch(q);
+    if (m != null) {
+      return '${m[3]}-${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}';
+    }
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(q)) return q;
+    return null;
+  }
+
   Future<List<DocumentResume>> lister({
     required List<TypeDocument> types,
     String recherche = '',
@@ -122,8 +132,15 @@ class DocumentRepository {
 
     final q = recherche.trim();
     if (q.isNotEmpty) {
-      conditions.add('(numero LIKE ? OR tiers_nom LIKE ?)');
-      args.addAll(['%$q%', '%$q%']);
+      final iso = _dateIsoDepuisTexte(q);
+      if (iso != null) {
+        // Recherche par date : jj/mm/aaaa ou aaaa-mm-jj
+        conditions.add('(numero LIKE ? OR tiers_nom LIKE ? OR date_doc LIKE ?)');
+        args.addAll(['%$q%', '%$q%', '$iso%']);
+      } else {
+        conditions.add('(numero LIKE ? OR tiers_nom LIKE ?)');
+        args.addAll(['%$q%', '%$q%']);
+      }
     }
     if (nonSoldes) conditions.add('total_ttc - montant_paye > 0.009');
     if (debut != null) {
