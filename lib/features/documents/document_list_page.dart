@@ -15,6 +15,7 @@ import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/core/widgets/periode_selecteur.dart';
+import 'package:gestock_pos/data/repositories/dashboard_repository.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
 import 'package:gestock_pos/features/documents/actions_document.dart';
 import 'package:gestock_pos/features/documents/document_detail_page.dart';
