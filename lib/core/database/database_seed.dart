@@ -7,6 +7,9 @@ import 'package:sqflite/sqflite.dart';
 import 'package:gestock_pos/core/constants/app_constants.dart';
 import 'package:gestock_pos/core/utils/ids.dart';
 
+/// false = installation vide (aucune donnée de démonstration). true = données de démo.
+const bool kAvecDonneesDemo = false;
+
 class DatabaseSeed {
   DatabaseSeed._();
 
@@ -42,7 +45,7 @@ class DatabaseSeed {
 
     // --- Clients ---
     b.insert('clients', h({'id': kClientComptoirId, 'code': 'C000', 'nom': 'Client comptoir'}));
-    b.insert('clients', h({
+    if (kAvecDonneesDemo) b.insert('clients', h({
       'id': nouvelId(),
       'code': 'C001',
       'nom': 'Supérette Démo',
@@ -64,7 +67,7 @@ class DatabaseSeed {
       ['A006', 'Savon de Marseille', 'FAM-HYG', 'U', 70.0, 95.0, 19.0, 35.0, 10.0, '6130000000066', 85.0],
       ['A007', 'Lentilles vrac', 'FAM-ALIM', 'kg', 210.0, 260.0, 0.0, 25.5, 5.0, null, 240.0],
     ];
-    for (final a in articles) {
+    if (kAvecDonneesDemo) for (final a in articles) {
       b.insert('articles', h({
         'id': nouvelId(),
         'code': a[0],
@@ -92,6 +95,7 @@ class DatabaseSeed {
 
   /// v2 : deux fournisseurs de démonstration, reliés aux articles par famille.
   static Future<void> fournisseursDemo(Database db) async {
+    if (!kAvecDonneesDemo) return;
     final nb = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM fournisseurs')) ?? 0;
     if (nb > 0) return;
     final maintenant = maintenantUtc();
