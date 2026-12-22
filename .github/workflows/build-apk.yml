@@ -36,6 +36,17 @@ jobs:
           fi
           rm -f test/widget_test.dart
 
+      - name: Donner un identifiant unique à la nouvelle app
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          for p in glob.glob("android/app/build.gradle*"):
+              s = open(p, encoding="utf-8").read()
+              s2 = re.sub(r'applicationId\s*=?\s*"dz\.gestock\.gestock_pos"', 'applicationId = "dz.hsgestion.gestionpro"', s)
+              open(p, "w", encoding="utf-8").write(s2)
+              print(p, "modifié" if s2 != s else "NON trouvé")
+          PY
+
       - name: Modifier le nom et ajouter les autorisations
         run: |
           python3 - <<'PY'
