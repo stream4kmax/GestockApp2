@@ -36,13 +36,18 @@ class StatsPeriode {
     required this.chiffreAffairesTtc,
     required this.chiffreAffairesHt,
     required this.benefice,
+    required this.beneficeEncaisse,
     required this.nbVentes,
     required this.encaisse,
   });
   final double chiffreAffairesTtc;
   final double chiffreAffairesHt;
+  /// Bénéfice sur toutes les ventes (payées ou non), avoirs déduits.
   final double benefice;
+  /// Bénéfice sur la part réellement encaissée de chaque vente, avoirs déduits.
+  final double beneficeEncaisse;
   final int nbVentes;
+  /// Argent réellement reçu (avoirs déduits).
   final double encaisse;
 
   /// Taux de marge sur le CA HT, en %.
@@ -85,6 +90,24 @@ class DashboardRepository {
       WHERE l.deleted = 0 AND $_filtre
     ''', args);
 
+    // Bénéfice encaissé : pour chaque document, on ne prend que la part payée
+    // (montant_paye / total_ttc, entre 0 et 1) du bénéfice HT de ce document.
+    final encaisses = await db.rawQuery('''
+      SELECT COALESCE(SUM(x.sg * x.ratio * (x.ht - x.cout)), 0) AS ben
+      FROM (
+        SELECT
+          $_signe AS sg,
+          CASE WHEN d.total_ttc > 0
+               THEN MIN(1.0, MAX(0.0, d.montant_paye * 1.0 / d.total_ttc))
+               ELSE 0 END AS ratio,
+          d.total_ht AS ht,
+          COALESCE((SELECT SUM(l.quantite * l.prix_achat_ht)
+                      FROM document_lignes l
+                     WHERE l.document_id = d.id AND l.deleted = 0), 0) AS cout
+        FROM documents d WHERE $_filtre
+      ) x
+    ''', args);
+
     final e = entetes.first;
     final caHt = (e['ca_ht'] as num).toDouble();
     final cout = (couts.first['cout'] as num).toDouble();
@@ -92,6 +115,7 @@ class DashboardRepository {
       chiffreAffairesTtc: (e['ca_ttc'] as num).toDouble(),
       chiffreAffairesHt: caHt,
       benefice: caHt - cout,
+      beneficeEncaisse: (encaisses.first['ben'] as num).toDouble(),
       nbVentes: (e['nb'] as num?)?.toInt() ?? 0,
       encaisse: (e['encaisse'] as num).toDouble(),
     );

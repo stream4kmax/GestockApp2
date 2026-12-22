@@ -31,6 +31,7 @@ class _DashboardHeaderState extends State<DashboardHeader> {
   final _repo = DashboardRepository();
   Periode _periode = Periode.jour;
   late Future<TableauDeBord> _future;
+  bool _montrer = false; // montants cachés par défaut
 
   @override
   void initState() {
@@ -128,50 +129,50 @@ class _DashboardHeaderState extends State<DashboardHeader> {
               }
               final t = snap.data!;
               final s = t.periode;
-              final cartes = <Widget>[
-                _CarteStat(
-                  titre: 'Chiffre d\'affaires $_suffixe',
-                  valeur: fmtMonnaie(s.chiffreAffairesTtc),
-                  sousTitre: 'HT : ${fmtMonnaie(s.chiffreAffairesHt)}',
-                  icone: Icons.point_of_sale,
-                  couleur: AppColors.vente,
-                ),
-                _CarteStat(
-                  titre: 'Bénéfice $_suffixe',
-                  valeur: fmtMonnaie(s.benefice),
-                  sousTitre: 'Marge : ${fmtQte(round2(s.tauxMarge))} %',
-                  icone: Icons.trending_up,
-                  couleur: s.benefice >= 0 ? AppColors.ajouter : AppColors.supprimer,
-                ),
-                _CarteStat(
-                  titre: 'Bénéfice du mois',
-                  valeur: fmtMonnaie(t.beneficeMois),
-                  sousTitre: DateFormat('MMMM y', 'fr_FR').format(maintenant),
-                  icone: Icons.calendar_month,
-                  couleur: AppColors.tresorerie,
-                ),
-                _CarteStat(
-                  titre: 'Ventes $_suffixe',
-                  valeur: '${s.nbVentes}',
-                  sousTitre: 'Encaissé : ${fmtMonnaie(s.encaisse)}',
-                  icone: Icons.receipt_long,
-                  couleur: AppColors.achat,
-                ),
-              ];
-
-              return LayoutBuilder(builder: (context, c) {
-                final colonnes = c.maxWidth >= 700 ? 4 : 2;
-                const espace = 10.0;
-                final largeur = (c.maxWidth - espace * (colonnes - 1)) / colonnes;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: espace,
-                      runSpacing: 4,
-                      children: [for (final w in cartes) SizedBox(width: largeur, child: w)],
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Bouton œil : affiche ou cache les montants (cachés par défaut)
+                  Row(children: [
+                    Expanded(
+                      child: Text('Chiffres $_suffixe',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.texte)),
                     ),
-                    if (t.nbAlertesStock > 0) ...[
+                    IconButton(
+                      tooltip: _montrer ? 'Cacher les montants' : 'Afficher les montants',
+                      icon: Icon(_montrer ? Icons.visibility_off : Icons.visibility, color: AppColors.vente),
+                      onPressed: () => setState(() => _montrer = !_montrer),
+                    ),
+                  ]),
+                  _CarteDuo(
+                    titre: 'Chiffre d\'affaires',
+                    icone: Icons.point_of_sale,
+                    couleur: AppColors.vente,
+                    ventesTotales: s.chiffreAffairesTtc,
+                    encaisse: s.encaisse,
+                    visible: _montrer,
+                    pied: 'HT : ${_montrer ? fmtMonnaie(s.chiffreAffairesHt) : '••••••'}',
+                  ),
+                  const SizedBox(height: 10),
+                  _CarteDuo(
+                    titre: 'Bénéfice',
+                    icone: Icons.trending_up,
+                    couleur: s.benefice >= 0 ? AppColors.ajouter : AppColors.supprimer,
+                    ventesTotales: s.benefice,
+                    encaisse: s.beneficeEncaisse,
+                    visible: _montrer,
+                    pied: 'Marge : ${_montrer ? '${fmtQte(round2(s.tauxMarge))} %' : '••••••'}',
+                  ),
+                  const SizedBox(height: 10),
+                  _CarteStat(
+                    titre: 'Ventes $_suffixe',
+                    valeur: '${s.nbVentes}',
+                    sousTitre: 'Encaissé : ${_montrer ? fmtMonnaie(s.encaisse) : '••••••'}',
+                    icone: Icons.receipt_long,
+                    couleur: AppColors.achat,
+                  ),
+                  const SizedBox(height: 10),
+                  if (t.nbAlertesStock > 0) ...[
                       const SizedBox(height: 4),
                       Relief3D(
                         onTap: widget.onAlertesTap,
@@ -192,9 +193,88 @@ class _DashboardHeaderState extends State<DashboardHeader> {
                     ],
                   ],
                 );
-              });
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Carte à deux colonnes : « Ventes totales » à gauche, « Encaissé » à droite.
+class _CarteDuo extends StatelessWidget {
+  const _CarteDuo({
+    required this.titre,
+    required this.icone,
+    required this.couleur,
+    required this.ventesTotales,
+    required this.encaisse,
+    required this.visible,
+    required this.pied,
+  });
+  final String titre;
+  final IconData icone;
+  final Color couleur;
+  final double ventesTotales;
+  final double encaisse;
+  final bool visible;
+  final String pied;
+
+  Widget _colonne(String libelle, double montant) => Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(libelle, style: const TextStyle(fontSize: 12, color: AppColors.texteSecondaire)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(visible ? fmtMonnaie(montant) : '••••••',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: couleur)),
+            ),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Relief3D(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: couleur.withValues(alpha: 0.12), shape: BoxShape.circle),
+              child: Icon(icone, size: 18, color: couleur),
+            ),
+            const SizedBox(width: 8),
+            Text(titre, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.texte)),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            _colonne('Ventes totales', ventesTotales),
+            const SizedBox(width: 10),
+            _colonne('Encaissé', encaisse),
+          ]),
+          const Divider(height: 14),
+          // Total : somme des deux colonnes (ventes totales + encaissé)
+          Row(children: [
+            const Expanded(
+              child: Text('Total',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.texteSecondaire)),
+            ),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(visible ? fmtMonnaie(ventesTotales + encaisse) : '••••••',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: couleur)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text(pied, style: const TextStyle(fontSize: 11, color: AppColors.texteSecondaire)),
         ],
       ),
     );
