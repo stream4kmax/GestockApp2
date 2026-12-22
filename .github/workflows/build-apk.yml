@@ -63,7 +63,8 @@ jobs:
           python3 - <<'PY'
           p = "android/app/build.gradle.kts"
           s = open(p, encoding="utf-8").read()
-          bloc_props = ('val keystoreProperties = java.util.Properties()\n'
+          s = 'import java.util.Properties\n' + s
+          bloc_props = ('val keystoreProperties = Properties()\n'
                         'val keystorePropertiesFile = rootProject.file("key.properties")\n'
                         'if (keystorePropertiesFile.exists()) keystoreProperties.load(keystorePropertiesFile.inputStream())\n\n')
           bloc_signing = ('    signingConfigs {\n'
