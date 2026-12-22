@@ -102,6 +102,11 @@ class DocumentRepository {
   ///  • recherche  : numéro ou nom du tiers
   ///  • nonSoldes  : uniquement ceux dont il reste quelque chose à payer
   ///  • debut/fin  : période (optionnelle)
+  /// Vrai si une ligne du document contient un article dont le nom correspond à la recherche.
+  static const String _sousRequeteArticle = '''EXISTS (
+    SELECT 1 FROM document_lignes l JOIN articles a ON a.id = l.article_id
+    WHERE l.document_id = documents.id AND l.deleted = 0 AND a.designation LIKE ?)''';
+
   /// Transforme « 22/12/2026 » ou « 22-12-2026 » ou « 2026-12-22 » en « 2026-12-22 », sinon null.
   static String? _dateIsoDepuisTexte(String q) {
     final m = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$').firstMatch(q);
@@ -135,11 +140,11 @@ class DocumentRepository {
       final iso = _dateIsoDepuisTexte(q);
       if (iso != null) {
         // Recherche par date : jj/mm/aaaa ou aaaa-mm-jj
-        conditions.add('(numero LIKE ? OR tiers_nom LIKE ? OR date_doc LIKE ?)');
-        args.addAll(['%$q%', '%$q%', '$iso%']);
+        conditions.add('(numero LIKE ? OR tiers_nom LIKE ? OR date_doc LIKE ? OR $_sousRequeteArticle)');
+        args.addAll(['%$q%', '%$q%', '$iso%', '%$q%']);
       } else {
-        conditions.add('(numero LIKE ? OR tiers_nom LIKE ?)');
-        args.addAll(['%$q%', '%$q%']);
+        conditions.add('(numero LIKE ? OR tiers_nom LIKE ? OR $_sousRequeteArticle)');
+        args.addAll(['%$q%', '%$q%', '%$q%']);
       }
     }
     if (nonSoldes) conditions.add('total_ttc - montant_paye > 0.009');

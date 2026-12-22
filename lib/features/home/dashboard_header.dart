@@ -12,11 +12,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'package:gestock_pos/core/constants/type_document.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/carte_duo.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
 import 'package:gestock_pos/data/repositories/dashboard_repository.dart';
+import 'package:gestock_pos/features/documents/document_list_page.dart';
 
 class DashboardHeader extends StatefulWidget {
   const DashboardHeader({super.key, this.onAlertesTap});
@@ -33,6 +35,8 @@ class _DashboardHeaderState extends State<DashboardHeader> {
   Periode _periode = Periode.jour;
   late Future<TableauDeBord> _future;
   bool _montrer = false; // montants cachés par défaut
+  DateTimeRange? _intervalle; // intervalle du calendrier pour la carte Bénéfice
+  StatsPeriode? _statsIntervalle;
 
   @override
   void initState() {
@@ -50,6 +54,79 @@ class _DashboardHeaderState extends State<DashboardHeader> {
         Periode.mois => 'du mois',
         Periode.annee => 'de l\'année',
       };
+
+  /// Calendrier : choisir un jour ou un intervalle pour le bénéfice.
+  Future<void> _choisirIntervalleBenefice() async {
+    final maintenant = DateTime.now();
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(maintenant.year + 1),
+      initialDateRange: _intervalle,
+      locale: const Locale('fr'),
+    );
+    if (r == null) return;
+    final debut = DateTime(r.start.year, r.start.month, r.start.day);
+    final fin = DateTime(r.end.year, r.end.month, r.end.day).add(const Duration(days: 1));
+    final stats = await _repo.stats(debut, fin);
+    if (!mounted) return;
+    setState(() {
+      _intervalle = r;
+      _statsIntervalle = stats;
+    });
+  }
+
+  void _effacerIntervalleBenefice() => setState(() {
+        _intervalle = null;
+        _statsIntervalle = null;
+      });
+
+  /// Ligne au-dessus de la carte Bénéfice : calendrier et accès à l'historique.
+  Widget _enteteBenefice() {
+    final f = DateFormat('dd/MM/yy');
+    final i = _intervalle;
+    return Row(children: [
+      Expanded(
+        child: Text(
+          i == null ? 'Bénéfice ${_suffixe}' : 'Bénéfice du ${f.format(i.start)} au ${f.format(i.end)}',
+          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.texte),
+        ),
+      ),
+      IconButton(
+        tooltip: 'Choisir une date ou un intervalle',
+        icon: Icon(Icons.date_range, color: i != null ? AppColors.vente : null),
+        onPressed: _choisirIntervalleBenefice,
+      ),
+      if (i != null)
+        IconButton(
+          tooltip: 'Revenir à la période',
+          icon: const Icon(Icons.close),
+          onPressed: _effacerIntervalleBenefice,
+        ),
+      IconButton(
+        tooltip: 'Historique des ventes',
+        icon: const Icon(Icons.history, color: AppColors.vente),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const DocumentListPage(
+              titre: 'Historique des ventes',
+              bilan: true,
+              types: [
+                TypeDocument.venteComptoir,
+                TypeDocument.bonLivraison,
+                TypeDocument.factureVente,
+                TypeDocument.retourClient,
+                TypeDocument.commandeClient,
+                TypeDocument.proforma,
+                TypeDocument.avoir,
+              ],
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,6 +207,8 @@ class _DashboardHeaderState extends State<DashboardHeader> {
               }
               final t = snap.data!;
               final s = t.periode;
+              // Bénéfice : intervalle du calendrier si choisi, sinon la période en cours
+              final b = _statsIntervalle ?? s;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -155,14 +234,15 @@ class _DashboardHeaderState extends State<DashboardHeader> {
                     pied: 'HT : ${_montrer ? fmtMonnaie(s.chiffreAffairesHt) : '••••••'}',
                   ),
                   const SizedBox(height: 10),
+                  _enteteBenefice(),
                   CarteDuo(
                     titre: 'Bénéfice',
                     icone: Icons.trending_up,
-                    couleur: s.benefice >= 0 ? AppColors.ajouter : AppColors.supprimer,
-                    ventesTotales: s.benefice,
-                    encaisse: s.beneficeEncaisse,
+                    couleur: b.benefice >= 0 ? AppColors.ajouter : AppColors.supprimer,
+                    ventesTotales: b.benefice,
+                    encaisse: b.beneficeEncaisse,
                     visible: _montrer,
-                    pied: 'Marge : ${_montrer ? '${fmtQte(round2(s.tauxMarge))} %' : '••••••'}',
+                    pied: 'Marge : ${_montrer ? '${fmtQte(round2(b.tauxMarge))} %' : '••••••'}',
                   ),
                   const SizedBox(height: 10),
                   _CarteStat(
