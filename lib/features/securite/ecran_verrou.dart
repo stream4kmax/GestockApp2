@@ -6,40 +6,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:gestock_pos/core/theme/app_colors.dart';
-import 'package:gestock_pos/features/home/home_shell.dart';
 import 'package:gestock_pos/features/securite/securite_options.dart';
 import 'package:gestock_pos/services/securite_service.dart';
-
-/// Premier écran de l'app : verrouille si un mot de passe est défini.
-class PorteSecurite extends StatefulWidget {
-  const PorteSecurite({super.key});
-
-  @override
-  State<PorteSecurite> createState() => _PorteSecuriteState();
-}
-
-class _PorteSecuriteState extends State<PorteSecurite> {
-  bool? _verrouille; // null = on ne sait pas encore
-
-  @override
-  void initState() {
-    super.initState();
-    SecuriteService.instance.actif.then((a) {
-      if (mounted) setState(() => _verrouille = a);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_verrouille == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (_verrouille == true) {
-      return EcranVerrou(onDeverrouille: () => setState(() => _verrouille = false));
-    }
-    return const HomeShell();
-  }
-}
 
 class EcranVerrou extends StatefulWidget {
   const EcranVerrou({super.key, required this.onDeverrouille});

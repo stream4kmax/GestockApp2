@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/widgets.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'package:gestock_pos/core/database/database_helper.dart';
@@ -28,6 +29,9 @@ class SecuriteService {
   static const _alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
   final _rand = Random.secure();
+
+  /// true = l'écran de verrouillage couvre l'app. Écouté par main.dart.
+  final ValueNotifier<bool> verrouille = ValueNotifier<bool>(false);
 
   Future<String?> _lire(String cle) async {
     final db = await DatabaseHelper.instance.database;
@@ -95,6 +99,18 @@ class SecuriteService {
     final db = await DatabaseHelper.instance.database;
     for (final c in [_cleHash, _cleSel, _cleRecupHash, _cleRecupSel]) {
       await db.delete('parametres', where: 'cle = ?', whereArgs: [c]);
+    }
+  }
+}
+
+/// Verrouille l'app quand elle passe en arrière-plan (la prochaine ouverture demande le mot de passe).
+class VerrouAuRetour with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      SecuriteService.instance.actif.then((a) {
+        if (a) SecuriteService.instance.verrouille.value = true;
+      });
     }
   }
 }

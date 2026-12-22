@@ -19,7 +19,9 @@ import 'package:gestock_pos/core/database/database_helper.dart';
 import 'package:gestock_pos/core/settings/app_settings.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/theme/app_theme.dart';
+import 'package:gestock_pos/features/home/home_shell.dart';
 import 'package:gestock_pos/features/securite/ecran_verrou.dart';
+import 'package:gestock_pos/services/securite_service.dart';
 import 'package:gestock_pos/services/modeles_messages.dart';
 import 'package:gestock_pos/services/photo_service.dart';
 
@@ -43,6 +45,10 @@ Future<void> main() async {
 
   // Tâche 5 : modèles de messages personnalisés (lus une fois, gardés en mémoire)
   await ModelesMessages.instance.charger();
+
+  // Sécurité : verrouille au démarrage si un mot de passe existe, puis à chaque retour de l'arrière-plan
+  SecuriteService.instance.verrouille.value = await SecuriteService.instance.actif;
+  WidgetsBinding.instance.addObserver(VerrouAuRetour());
 
   // Tâche 6 : dossier interne des photos + liste des clients ayant une photo
   await PhotoService.instance.initialiser();
@@ -74,13 +80,24 @@ class GestockApp extends StatelessWidget {
       // Limite l'agrandissement du texte système pour éviter les débordements
       builder: (context, child) {
         final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)),
-          child: child!,
-        );
+        // Écran de verrouillage par-dessus TOUTES les pages (même celles ouvertes par-dessus l'accueil)
+        return Stack(children: [
+          MediaQuery(
+            data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)),
+            child: child!,
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: SecuriteService.instance.verrouille,
+            builder: (_, verrouille, __) => verrouille
+                ? SizedBox.expand(
+                    child: EcranVerrou(onDeverrouille: () => SecuriteService.instance.verrouille.value = false),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ]);
       },
 
-      home: const PorteSecurite(),
+      home: const HomeShell(),
     );
   }
 }
