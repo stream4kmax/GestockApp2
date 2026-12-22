@@ -71,9 +71,15 @@ class DashboardRepository {
   ''';
   static const String _signe = "CASE WHEN d.type_doc IN ('RC','AV') THEN -1 ELSE 1 END";
 
-  Future<StatsPeriode> stats(DateTime debut, DateTime fin) async {
+  /// Statistiques d'une période. Si [clientId] est donné, seules les ventes de ce client comptent.
+  Future<StatsPeriode> stats(DateTime debut, DateTime fin, {String? clientId}) async {
     final db = await DatabaseHelper.instance.database;
-    final args = [debut.toIso8601String(), fin.toIso8601String()];
+    final filtre = clientId == null ? _filtre : "$_filtre AND d.tiers_type = 'C' AND d.tiers_id = ?";
+    final args = [
+      debut.toIso8601String(),
+      fin.toIso8601String(),
+      if (clientId != null) clientId,
+    ];
 
     final entetes = await db.rawQuery('''
       SELECT
@@ -81,13 +87,13 @@ class DashboardRepository {
         COALESCE(SUM($_signe * d.total_ht), 0)     AS ca_ht,
         COALESCE(SUM($_signe * d.montant_paye), 0) AS encaisse,
         SUM(CASE WHEN d.type_doc IN ('VC','BL','FV') THEN 1 ELSE 0 END) AS nb
-      FROM documents d WHERE $_filtre
+      FROM documents d WHERE $filtre
     ''', args);
 
     final couts = await db.rawQuery('''
       SELECT COALESCE(SUM($_signe * l.quantite * l.prix_achat_ht), 0) AS cout
       FROM document_lignes l JOIN documents d ON d.id = l.document_id
-      WHERE l.deleted = 0 AND $_filtre
+      WHERE l.deleted = 0 AND $filtre
     ''', args);
 
     // Bénéfice encaissé : pour chaque document, on ne prend que la part payée
@@ -104,7 +110,7 @@ class DashboardRepository {
           COALESCE((SELECT SUM(l.quantite * l.prix_achat_ht)
                       FROM document_lignes l
                      WHERE l.document_id = d.id AND l.deleted = 0), 0) AS cout
-        FROM documents d WHERE $_filtre
+        FROM documents d WHERE $filtre
       ) x
     ''', args);
 

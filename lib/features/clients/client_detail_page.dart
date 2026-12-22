@@ -12,7 +12,9 @@ import 'package:flutter/material.dart';
 
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
+import 'package:gestock_pos/core/widgets/carte_duo.dart';
 import 'package:gestock_pos/core/widgets/message_sheet.dart';
+import 'package:gestock_pos/data/repositories/dashboard_repository.dart';
 import 'package:gestock_pos/core/widgets/relief_3d.dart';
 import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/data/models/client.dart';
@@ -23,6 +25,9 @@ import 'package:gestock_pos/features/clients/client_form_page.dart';
 import 'package:gestock_pos/features/tresorerie/ajuster_solde_dialog.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
 import 'package:gestock_pos/services/photo_service.dart';
+
+/// Période choisie pour le bilan du client.
+enum _ModeBilan { tout, jour, intervalle }
 
 class ClientDetailPage extends StatefulWidget {
   const ClientDetailPage({super.key, required this.clientId});
@@ -38,6 +43,16 @@ class _ClientDetailPageState extends State<ClientDetailPage> {
   List<DocumentResume> _documents = [];
   String _societe = '';
   bool _chargement = true;
+
+  // --- Bilan du client (période choisie) ---
+  final _dashRepo = DashboardRepository();
+  _ModeBilan _mode = _ModeBilan.tout;
+  DateTime _jour = DateTime.now();
+  DateTime _du = DateTime.now();
+  DateTime _au = DateTime.now();
+  bool _montrer = false; // montants cachés par défaut
+  StatsPeriode? _bilan;
+  List<DocumentResume> _docsPeriode = [];
 
   @override
   void initState() {
@@ -56,6 +71,159 @@ class _ClientDetailPageState extends State<ClientDetailPage> {
       _societe = societe;
       _chargement = false;
     });
+    if (c != null) await _actualiserBilan(c.id);
+  }
+
+  /// Recalcule le bilan et la liste des ventes pour la période choisie.
+  Future<void> _actualiserBilan(String clientId) async {
+    final (debut, fin) = switch (_mode) {
+      _ModeBilan.jour => (DateTime(_jour.year, _jour.month, _jour.day), DateTime(_jour.year, _jour.month, _jour.day + 1)),
+      _ModeBilan.intervalle => (DateTime(_du.year, _du.month, _du.day), DateTime(_au.year, _au.month, _au.day + 1)),
+      _ModeBilan.tout => (DateTime(2000), DateTime(2100)),
+    };
+    final stats = await _dashRepo.stats(debut, fin, clientId: clientId);
+    final docs = await _docRepo.duClientPeriode(clientId, debut, fin);
+    if (!mounted) return;
+    setState(() {
+      _bilan = stats;
+      _docsPeriode = docs;
+    });
+  }
+
+  Future<void> _choisirJour(Client c) async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _jour,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      locale: const Locale('fr'),
+    );
+    if (d == null) return;
+    setState(() {
+      _jour = d;
+      _mode = _ModeBilan.jour;
+    });
+    await _actualiserBilan(c.id);
+  }
+
+  Future<void> _choisirIntervalle(Client c) async {
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      initialDateRange: DateTimeRange(start: _du, end: _au),
+      locale: const Locale('fr'),
+    );
+    if (r == null) return;
+    setState(() {
+      _du = r.start;
+      _au = r.end;
+      _mode = _ModeBilan.intervalle;
+    });
+    await _actualiserBilan(c.id);
+  }
+
+  String get _libellePeriode => switch (_mode) {
+        _ModeBilan.jour => 'Le ${fmtDate(_jour)}',
+        _ModeBilan.intervalle => 'Du ${fmtDate(_du)} au ${fmtDate(_au)}',
+        _ModeBilan.tout => 'Depuis le début',
+      };
+
+  Widget _bilanSection(Client c) {
+    final s = _bilan;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+          child: Row(children: [
+            const Expanded(
+              child: Text('Bilan du client', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            IconButton(
+              tooltip: _montrer ? 'Cacher les montants' : 'Afficher les montants',
+              icon: Icon(_montrer ? Icons.visibility_off : Icons.visibility, color: AppColors.vente),
+              onPressed: () => setState(() => _montrer = !_montrer),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(spacing: 8, children: [
+            ChoiceChip(
+              label: const Text('Tout'),
+              selected: _mode == _ModeBilan.tout,
+              onSelected: (_) async {
+                setState(() => _mode = _ModeBilan.tout);
+                await _actualiserBilan(c.id);
+              },
+            ),
+            ChoiceChip(
+              label: const Text('Un jour'),
+              selected: _mode == _ModeBilan.jour,
+              onSelected: (_) => _choisirJour(c),
+            ),
+            ChoiceChip(
+              label: const Text('Intervalle'),
+              selected: _mode == _ModeBilan.intervalle,
+              onSelected: (_) => _choisirIntervalle(c),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(_libellePeriode, style: const TextStyle(color: AppColors.texteSecondaire)),
+        ),
+        if (s == null)
+          const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+        else
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CarteDuo(
+                  titre: 'Chiffre d\'affaires',
+                  icone: Icons.point_of_sale,
+                  couleur: AppColors.vente,
+                  ventesTotales: s.chiffreAffairesTtc,
+                  encaisse: s.encaisse,
+                  visible: _montrer,
+                  pied: 'HT : ${_montrer ? fmtMonnaie(s.chiffreAffairesHt) : '••••••'}',
+                ),
+                const SizedBox(height: 10),
+                CarteDuo(
+                  titre: 'Bénéfice',
+                  icone: Icons.trending_up,
+                  couleur: s.benefice >= 0 ? AppColors.ajouter : AppColors.supprimer,
+                  ventesTotales: s.benefice,
+                  encaisse: s.beneficeEncaisse,
+                  visible: _montrer,
+                  pied: 'Marge : ${_montrer ? '${fmtQte(round2(s.tauxMarge))} %' : '••••••'}',
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Text('Ventes de la période (${_docsPeriode.length})',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        if (_docsPeriode.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Aucune vente sur cette période.', style: TextStyle(color: AppColors.texteSecondaire)),
+          ),
+        for (final d in _docsPeriode)
+          ListTile(
+            dense: true,
+            title: Text(d.numero, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('${d.type.libelle} · ${fmtDate(d.date)}'),
+            trailing: Text(_montrer ? fmtMonnaie(d.totalTtc) : '••••••',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+      ],
+    );
   }
 
   /// Modèles proposés depuis la fiche (le premier est sélectionné d'office).
@@ -239,6 +407,9 @@ class _ClientDetailPageState extends State<ClientDetailPage> {
                 ),
               ]),
             ),
+
+            // --- Bilan du client (période choisie) ---
+            _bilanSection(c),
 
             // --- Derniers documents ---
             const Padding(

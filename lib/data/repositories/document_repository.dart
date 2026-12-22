@@ -162,6 +162,18 @@ class DocumentRepository {
     return rows.map(DocumentResume.fromMap).toList();
   }
 
+  /// Documents d'un client entre [debut] (inclus) et [fin] (exclu), du plus récent au plus ancien.
+  Future<List<DocumentResume>> duClientPeriode(String clientId, DateTime debut, DateTime fin) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      'documents',
+      where: "deleted = 0 AND tiers_type = 'C' AND tiers_id = ? AND date_doc >= ? AND date_doc < ?",
+      whereArgs: [clientId, debut.toIso8601String(), fin.toIso8601String()],
+      orderBy: 'date_doc DESC',
+    );
+    return rows.map(DocumentResume.fromMap).toList();
+  }
+
   Future<List<LigneResume>> lignes(String documentId) async {
     final detail = await lignesDetail(documentId);
     return [for (final l in detail) LigneResume(l.designation, l.quantite, l.montantTtc)];
