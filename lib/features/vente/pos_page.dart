@@ -35,9 +35,10 @@ import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/models/paiement.dart';
 import 'package:gestock_pos/data/repositories/article_repository.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
-import 'package:gestock_pos/data/repositories/document_repository.dart' show LigneDetail;
+import 'package:gestock_pos/data/repositories/document_repository.dart' show DocumentRepository, DocumentResume, LigneDetail;
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
 import 'package:gestock_pos/data/repositories/vente_repository.dart';
+import 'package:gestock_pos/features/documents/document_detail_page.dart';
 import 'package:gestock_pos/features/vente/cart_provider.dart';
 import 'package:gestock_pos/features/vente/widgets/article_tile.dart';
 import 'package:gestock_pos/features/vente/widgets/cart_sheet.dart';
@@ -80,6 +81,8 @@ class _PosView extends StatefulWidget {
 class _PosViewState extends State<_PosView> {
   final _articleRepo = ArticleRepository();
   final _clientRepo = ClientRepository();
+  final _documentRepo = DocumentRepository();
+  List<DocumentResume> _docsTrouves = []; // ventes trouvées par numéro (VC-…)
   final _venteRepo = VenteRepository();
 
   final _rechercheCtrl = TextEditingController();
@@ -147,9 +150,20 @@ class _PosViewState extends State<_PosView> {
     final resultat = await _articleRepo.rechercher(recherche);
     // Recherche de clients par nom ou téléphone (rien si la recherche est vide)
     final clients = recherche.trim().isEmpty ? <Client>[] : await _clientRepo.tous(recherche: recherche);
+    // Ventes par numéro : seulement si on tape un numéro (il contient un tiret, ex. VC-PV1-2026-…)
+    final q = recherche.trim();
+    final docs = q.contains('-')
+        ? await _documentRepo.lister(
+            types: const [TypeDocument.venteComptoir, TypeDocument.bonLivraison, TypeDocument.factureVente],
+            recherche: q,
+            inclureAnnules: true,
+            limite: 5,
+          )
+        : <DocumentResume>[];
     if (!mounted) return;
     setState(() {
       _articles = resultat;
+      _docsTrouves = docs;
       _clientsTrouves = clients.take(6).toList();
       _chargement = false;
     });
@@ -469,7 +483,7 @@ class _PosViewState extends State<_PosView> {
           ),
 
           // Clients trouvés : un appui = ce client devient le client de la vente
-          if (_clientsTrouves.isNotEmpty)
+          if (_clientsTrouves.isNotEmpty || _docsTrouves.isNotEmpty)
             Container(
               constraints: const BoxConstraints(maxHeight: 200),
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -477,6 +491,18 @@ class _PosViewState extends State<_PosView> {
               child: ListView(
                 shrinkWrap: true,
                 children: [
+                  for (final d in _docsTrouves)
+                    ListTile(
+                      dense: true,
+                      leading: const CircleAvatar(child: Icon(Icons.receipt_long)),
+                      title: Text(d.numero, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${d.tiersNom ?? 'Client comptoir'} · ${fmtDate(d.date)}'),
+                      trailing: Text(fmtMonnaie(d.totalTtc), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => DocumentDetailPage(documentId: d.id)),
+                      ),
+                    ),
                   for (final c in _clientsTrouves)
                     ListTile(
                       dense: true,
@@ -501,7 +527,7 @@ class _PosViewState extends State<_PosView> {
           Expanded(
             child: _chargement
                 ? const Center(child: CircularProgressIndicator())
-                : _articles.isEmpty && _clientsTrouves.isEmpty
+                : _articles.isEmpty && _clientsTrouves.isEmpty && _docsTrouves.isEmpty
                     ? const EtatVide(icone: Icons.search_off, message: 'Aucun article ni client trouvé')
                     : RefreshIndicator(
                         onRefresh: () => _chargerArticles(_rechercheCtrl.text),
