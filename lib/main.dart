@@ -19,7 +19,7 @@ import 'package:gestock_pos/core/database/database_helper.dart';
 import 'package:gestock_pos/core/settings/app_settings.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/theme/app_theme.dart';
-import 'package:gestock_pos/features/home/home_shell.dart';
+import 'package:gestock_pos/features/securite/ecran_verrou.dart';
 import 'package:gestock_pos/services/modeles_messages.dart';
 import 'package:gestock_pos/services/photo_service.dart';
 
@@ -80,7 +80,7 @@ class GestockApp extends StatelessWidget {
         );
       },
 
-      home: const HomeShell(),
+      home: const PorteSecurite(),
     );
   }
 }

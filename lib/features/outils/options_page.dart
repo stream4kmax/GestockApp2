@@ -14,6 +14,7 @@ import 'package:gestock_pos/core/settings/app_settings.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
 import 'package:gestock_pos/features/parametres/configs_crud.dart';
+import 'package:gestock_pos/features/securite/securite_options.dart';
 
 class OptionsPage extends StatefulWidget {
   const OptionsPage({super.key});
@@ -105,6 +106,17 @@ class _OptionsPageState extends State<OptionsPage> {
             title: const Text('Autoriser le stock négatif'),
             subtitle: const Text('Permet de vendre ou de sortir un article même si le stock est insuffisant'),
             onChanged: (v) => _definir('stock_negatif_autorise', v ? '1' : '0', v ? 'Stock négatif autorisé' : 'Contrôle du stock activé'),
+          ),
+        ),
+
+        const _Titre('Sécurité'),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.lock),
+            title: const Text('Mot de passe de l\'app'),
+            subtitle: const Text('Demande un mot de passe à l\'ouverture. Un code de récupération permet de le réinitialiser.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => gererMotDePasse(context),
           ),
         ),
 
