@@ -42,7 +42,9 @@ import 'package:gestock_pos/features/vente/cart_provider.dart';
 import 'package:gestock_pos/features/vente/widgets/article_tile.dart';
 import 'package:gestock_pos/features/vente/widgets/cart_sheet.dart';
 import 'package:gestock_pos/features/vente/widgets/paiement_dialog.dart';
+import 'package:gestock_pos/core/widgets/vignette_photo.dart';
 import 'package:gestock_pos/services/messaging_service.dart';
+import 'package:gestock_pos/services/photo_service.dart';
 
 class PosPage extends StatelessWidget {
   const PosPage({super.key, required this.type, this.clientInitialId, this.lignesInitiales, this.tarifInitial});
@@ -85,6 +87,7 @@ class _PosViewState extends State<_PosView> {
   Timer? _debounce; // évite une requête SQL à chaque lettre tapée
 
   List<Article> _articles = [];
+  List<Client> _clientsTrouves = []; // clients qui correspondent à la recherche
   Client? _clientComptoir;
   bool _chargement = true;
   bool _enregistrement = false;
@@ -142,9 +145,12 @@ class _PosViewState extends State<_PosView> {
   Future<void> _chargerArticles([String recherche = '']) async {
     setState(() => _chargement = true);
     final resultat = await _articleRepo.rechercher(recherche);
+    // Recherche de clients par nom ou téléphone (rien si la recherche est vide)
+    final clients = recherche.trim().isEmpty ? <Client>[] : await _clientRepo.tous(recherche: recherche);
     if (!mounted) return;
     setState(() {
       _articles = resultat;
+      _clientsTrouves = clients.take(6).toList();
       _chargement = false;
     });
   }
@@ -418,7 +424,7 @@ class _PosViewState extends State<_PosView> {
               onChanged: _onRechercheChange,
               onSubmitted: _onRechercheValidee,
               decoration: InputDecoration(
-                hintText: 'Nom, code ou code-barres…',
+                hintText: 'Article, client, téléphone ou code-barres…',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _rechercheCtrl.text.isEmpty
                     ? const Icon(Icons.qr_code_scanner)
@@ -462,12 +468,41 @@ class _PosViewState extends State<_PosView> {
             ]),
           ),
 
+          // Clients trouvés : un appui = ce client devient le client de la vente
+          if (_clientsTrouves.isNotEmpty)
+            Container(
+              constraints: const BoxConstraints(maxHeight: 200),
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12)),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final c in _clientsTrouves)
+                    ListTile(
+                      dense: true,
+                      leading: VignettePhoto(
+                        chemin: PhotoService.instance.photoClient(c.id),
+                        repli: const CircleAvatar(child: Icon(Icons.person)),
+                        taille: 40,
+                      ),
+                      title: Text(c.nom, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(c.telephone ?? 'Client'),
+                      onTap: () {
+                        context.read<CartProvider>().definirClient(c);
+                        _rechercheCtrl.clear();
+                        _onRechercheChange('');
+                      },
+                    ),
+                ],
+              ),
+            ),
+
           // Liste des articles
           Expanded(
             child: _chargement
                 ? const Center(child: CircularProgressIndicator())
-                : _articles.isEmpty
-                    ? const EtatVide(icone: Icons.search_off, message: 'Aucun article trouvé')
+                : _articles.isEmpty && _clientsTrouves.isEmpty
+                    ? const EtatVide(icone: Icons.search_off, message: 'Aucun article ni client trouvé')
                     : RefreshIndicator(
                         onRefresh: () => _chargerArticles(_rechercheCtrl.text),
                         child: ListView.builder(

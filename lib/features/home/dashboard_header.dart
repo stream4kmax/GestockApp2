@@ -81,6 +81,26 @@ class _DashboardHeaderState extends State<DashboardHeader> {
         _statsIntervalle = null;
       });
 
+  void _ouvrirHistorique() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const DocumentListPage(
+          titre: 'Historique des ventes',
+          types: [
+            TypeDocument.venteComptoir,
+            TypeDocument.bonLivraison,
+            TypeDocument.factureVente,
+            TypeDocument.retourClient,
+            TypeDocument.commandeClient,
+            TypeDocument.proforma,
+            TypeDocument.avoir,
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Ligne au-dessus de la carte Bénéfice : calendrier et accès à l'historique.
   Widget _enteteBenefice() {
     final f = DateFormat('dd/MM/yy');
@@ -103,28 +123,6 @@ class _DashboardHeaderState extends State<DashboardHeader> {
           icon: const Icon(Icons.close),
           onPressed: _effacerIntervalleBenefice,
         ),
-      IconButton(
-        tooltip: 'Historique des ventes',
-        icon: const Icon(Icons.history, color: AppColors.vente),
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const DocumentListPage(
-              titre: 'Historique des ventes',
-              bilan: true,
-              types: [
-                TypeDocument.venteComptoir,
-                TypeDocument.bonLivraison,
-                TypeDocument.factureVente,
-                TypeDocument.retourClient,
-                TypeDocument.commandeClient,
-                TypeDocument.proforma,
-                TypeDocument.avoir,
-              ],
-            ),
-          ),
-        ),
-      ),
     ]);
   }
 
@@ -219,6 +217,11 @@ class _DashboardHeaderState extends State<DashboardHeader> {
                           style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.texte)),
                     ),
                     IconButton(
+                      tooltip: 'Historique des ventes',
+                      icon: const Icon(Icons.history, color: AppColors.vente),
+                      onPressed: () => _ouvrirHistorique(),
+                    ),
+                    IconButton(
                       tooltip: _montrer ? 'Cacher les montants' : 'Afficher les montants',
                       icon: Icon(_montrer ? Icons.visibility_off : Icons.visibility, color: AppColors.vente),
                       onPressed: () => setState(() => _montrer = !_montrer),
@@ -228,10 +231,10 @@ class _DashboardHeaderState extends State<DashboardHeader> {
                     titre: 'Chiffre d\'affaires',
                     icone: Icons.point_of_sale,
                     couleur: AppColors.vente,
-                    ventesTotales: s.chiffreAffairesTtc,
-                    encaisse: s.encaisse,
+                    ventesTotales: b.chiffreAffairesTtc,
+                    encaisse: b.encaisse,
                     visible: _montrer,
-                    pied: 'HT : ${_montrer ? fmtMonnaie(s.chiffreAffairesHt) : '••••••'}',
+                    pied: 'HT : ${_montrer ? fmtMonnaie(b.chiffreAffairesHt) : '••••••'}',
                   ),
                   const SizedBox(height: 10),
                   _enteteBenefice(),

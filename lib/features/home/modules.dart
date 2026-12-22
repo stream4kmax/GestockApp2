@@ -88,7 +88,6 @@ final List<ModuleApp> modulesApp = [
         Icons.history,
         (_) => const DocumentListPage(
           titre: 'Historique des ventes',
-          bilan: true,
           types: [
             TypeDocument.venteComptoir,
             TypeDocument.bonLivraison,

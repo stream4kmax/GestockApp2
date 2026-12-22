@@ -232,6 +232,20 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
             ),
           ),
 
+          // --- Modifier : annule la vente (avoir = stock et caisse remis à jour), puis ressaisie ---
+          if (AnnulationRepository.venteAnnulable(d.type.prefixe, d.statut))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.edit),
+                label: const Text('Modifier cette vente'),
+                onPressed: () async {
+                  final change = await modifierVente(context, d);
+                  if (change && mounted) _charger();
+                },
+              ),
+            ),
+
           // --- Lignes ---
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
