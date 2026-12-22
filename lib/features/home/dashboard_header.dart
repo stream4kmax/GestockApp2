@@ -197,12 +197,9 @@ class _DashboardHeaderState extends State<DashboardHeader> {
           ),
           // Nom en arabe, en bas de l'accueil
           const SizedBox(height: 16),
-          const Directionality(
-            textDirection: TextDirection.rtl,
-            child: Center(
-              child: Text('إدارة H.S برو',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.texteSecondaire)),
-            ),
+          const Center(
+            child: Text('إدارة H.S برو',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.texteSecondaire)),
           ),
           const SizedBox(height: 8),
         ],
