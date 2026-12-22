@@ -56,7 +56,7 @@ class GestockApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'GHA Stock DZ', // Gestion · Hassani · Android
+      title: 'H.S Gestion Pro',
       debugShowCheckedModeBanner: false,
 
       // Thème clair UNIQUEMENT

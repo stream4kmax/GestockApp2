@@ -43,7 +43,7 @@ jobs:
           s = open(p, encoding="utf-8").read()
           
           # Changer le nom de l'application
-          s = s.replace('android:label="gestock_pos"', 'android:label="GHA STOCK DZ"')
+          s = s.replace('android:label="gestock_pos"', 'android:label="H.S Gestion Pro"')
 
           # Ajouter les autorisations WhatsApp / SMS
           lignes = (
@@ -66,6 +66,9 @@ jobs:
 
       - name: Télécharger les dépendances
         run: flutter pub get
+
+      - name: Générer les icônes de l'application
+        run: dart run flutter_launcher_icons
 
       - name: Compiler l'APK (release)
         run: flutter build apk --release

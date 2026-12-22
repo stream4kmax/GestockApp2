@@ -73,8 +73,8 @@ class _DashboardHeaderState extends State<DashboardHeader> {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text.rich(TextSpan(children: [
-                  TextSpan(text: 'GHA ', style: TextStyle(color: AppColors.vente)),
-                  TextSpan(text: 'STOCK DZ', style: TextStyle(color: AppColors.ajouter, fontStyle: FontStyle.italic)),
+                  TextSpan(text: 'H.S ', style: TextStyle(color: AppColors.vente)),
+                  TextSpan(text: 'Gestion Pro', style: TextStyle(color: AppColors.ajouter, fontStyle: FontStyle.italic)),
                 ]), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
               ),
             ),
@@ -195,6 +195,16 @@ class _DashboardHeaderState extends State<DashboardHeader> {
                 );
             },
           ),
+          // Nom en arabe, en bas de l'accueil
+          const SizedBox(height: 16),
+          const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Center(
+              child: Text('إدارة H.S برو',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.texteSecondaire)),
+            ),
+          ),
+          const SizedBox(height: 8),
         ],
       ),
     );
