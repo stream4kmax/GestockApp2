@@ -47,6 +47,40 @@ jobs:
               print(p, "modifié" if s2 != s else "NON trouvé")
           PY
 
+      - name: Configurer la signature fixe
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Secrets de signature absents : APK de test (signature temporaire)."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/keystore.jks
+          printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+          python3 - <<'PY'
+          p = "android/app/build.gradle.kts"
+          s = open(p, encoding="utf-8").read()
+          bloc_props = ('val keystoreProperties = java.util.Properties()\n'
+                        'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+                        'if (keystorePropertiesFile.exists()) keystoreProperties.load(keystorePropertiesFile.inputStream())\n\n')
+          bloc_signing = ('    signingConfigs {\n'
+                          '        create("release") {\n'
+                          '            keyAlias = keystoreProperties["keyAlias"] as String\n'
+                          '            keyPassword = keystoreProperties["keyPassword"] as String\n'
+                          '            storeFile = file(keystoreProperties["storeFile"] as String)\n'
+                          '            storePassword = keystoreProperties["storePassword"] as String\n'
+                          '        }\n'
+                          '    }\n')
+          s = s.replace('android {', bloc_props + 'android {', 1)
+          s = s.replace('    buildTypes {', bloc_signing + '    buildTypes {', 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+          open(p, "w", encoding="utf-8").write(s)
+          print("signature configurée")
+          PY
+
       - name: Modifier le nom et ajouter les autorisations
         run: |
           python3 - <<'PY'
