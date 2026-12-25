@@ -28,6 +28,13 @@ Future<void> modifier(String id, Paiement p,
       typeTarif: cart.tarif, dateVente: date ?? v.date, gardeEnAvoir: garde);
 }
 
+/// Ni document ni règlement visible pour ce client.
+Future<void> sansTrace(String c) async {
+  expect(await DocumentRepository().lister(types: TypeDocument.values, inclureAnnules: true), isEmpty);
+  expect(await DocumentRepository().derniersDuClient(c), isEmpty);
+  expect(await nombre('SELECT COUNT(*) FROM reglements WHERE deleted = 0 AND tiers_id = ?', [c]), 0);
+}
+
 void main() {
   setUp(baseNeuve);
 
@@ -139,8 +146,59 @@ void main() {
     expect(await solde('A'), 0);
     expect(await caisse(ilYA(0)), 0);
     expect(() => DocumentRepository().pourModification(v.id), throwsException);
-    // L'avoir d'annulation n'est pas une somme à encaisser
-    expect(await DocumentRepository().lister(types: TypeDocument.values, nonSoldes: true), isEmpty);
+    await sansTrace('A');
+  });
+
+  test('annuler une vente à crédit : stock remis, aucun avoir, aucune trace', () async {
+    final v = await vendre('A', {'P1': 2}, Paiement.aucun, date: ilYA(3));
+    await AnnulationRepository().annulerVente(documentId: v.id, mode: ModeRemboursement.rembourser);
+    expect(await stock('P1'), 10);
+    expect(await solde('A'), 0);
+    expect((await stats(ilYA(3))).chiffreAffairesTtc, 0);
+    expect(await nombre('SELECT COUNT(*) FROM documents'), 1); // aucun avoir créé
+    expect(await nombre('SELECT COUNT(*) FROM mouvements_stock WHERE deleted = 0'), 0);
+    await sansTrace('A');
+    await expectLater(
+        AnnulationRepository().annulerVente(documentId: v.id, mode: ModeRemboursement.rembourser), throwsException);
+    expect(await stock('P1'), 10);
+  });
+
+  test('annuler une vente payée un autre jour : l\'argent sort aujourd\'hui', () async {
+    final v = await vendre('A', {'P1': 2}, especes(200, date: ilYA(3)), date: ilYA(3));
+    await AnnulationRepository().annulerVente(documentId: v.id, mode: ModeRemboursement.rembourser);
+    expect(await caisse(ilYA(3)), 200);
+    expect(await caisse(ilYA(0)), -200);
+    expect(await solde('A'), 0);
+    await sansTrace('A');
+  });
+
+  test('annuler en gardant le crédit : il paie les autres ventes', () async {
+    final v = await vendre('A', {'P1': 2}, especes(200));
+    final w = await vendre('A', {'P1': 1}, Paiement.aucun);
+    await AnnulationRepository().annulerVente(documentId: v.id, mode: ModeRemboursement.garderEnAvoir);
+    expect(await caisse(ilYA(0)), 200);
+    expect(await solde('A'), -100);
+    expect((await DocumentRepository().parId(w.id))!.montantPaye, 100);
+  });
+
+  test('anciennes annulations avec avoir : masquées sans changer stock, solde ni caisse', () async {
+    final v = await vendre('A', {'P1': 2}, especes(200));
+    final db = await DatabaseHelper.instance.database;
+    // Reproduit l'ancienne annulation : avoir lié, remboursement, stock et statut
+    final doc = Map<String, Object?>.from((await db.query('documents')).first)
+      ..addAll({'id': 'AV1', 'numero': 'AV-1', 'type_doc': 'AV', 'document_source_id': v.id});
+    await db.insert('documents', doc);
+    final reg = Map<String, Object?>.from((await db.query('reglements')).first)
+      ..addAll({'id': 'R1', 'document_id': 'AV1', 'sens': -1});
+    await db.insert('reglements', reg);
+    await db.update('documents', {'statut': 'ANNULE'}, where: 'id = ?', whereArgs: [v.id]);
+    final w = await vendre('A', {'P1': 1}, Paiement.aucun);
+    final avant = (await stock('P1'), await solde('A'), await caisse(ilYA(0)));
+    await DatabaseHelper.masquerVentesAnnulees(db);
+    expect((await stock('P1'), await solde('A'), await caisse(ilYA(0))), avant);
+    final liste = await DocumentRepository().lister(types: TypeDocument.values, inclureAnnules: true);
+    expect(liste.map((d) => d.id), [w.id]); // les vraies ventes restent
+    expect(await nombre("SELECT COUNT(*) FROM reglements WHERE deleted = 0 AND tiers_id = 'A'"), 0);
   });
 
   test('en cas d\'erreur, rien ne change', () async {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gestock_pos/core/constants/type_document.dart';
+import 'package:gestock_pos/core/database/database_helper.dart';
 import 'package:gestock_pos/data/models/paiement.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
 import 'package:gestock_pos/features/documents/document_list_page.dart';
@@ -82,6 +84,21 @@ void main() {
     await t.tap(find.text('Espèces'));
     await attendre(t);
     expect(find.textContaining('Payé aujourd'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('caisse : un stock à 3 décimales reste lisible', (t) async {
+    telephone(t);
+    await t.runAsync(() async {
+      await baseNeuve();
+      final db = await DatabaseHelper.instance.database;
+      await db.rawUpdate("UPDATE articles SET stock = 21.275, designation = 'Application Noorphone très longue' WHERE id = 'P1'");
+    });
+    await t.pumpWidget(app(const PosPage(type: TypeDocument.venteComptoir)));
+    await attendre(t);
+    final texte = find.text('Stock : 21,28 U');
+    expect(texte, findsOneWidget);
+    expect(t.renderObject<RenderParagraph>(find.descendant(of: texte, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
     expect(t.takeException(), isNull);
   });
 

@@ -50,7 +50,7 @@ Future<bool> menuActionsVente(BuildContext context, DocumentResume d) async {
         ListTile(
           leading: const Icon(Icons.cancel, color: AppColors.supprimer),
           title: const Text('Annuler la vente', style: TextStyle(color: AppColors.supprimer)),
-          subtitle: const Text('Avoir automatique, stock réintégré, solde recalculé'),
+          subtitle: const Text('Articles remis en stock, aucune trace chez le client'),
           onTap: () => Navigator.pop(ctx, 'annuler'),
         ),
       ]),
@@ -60,7 +60,7 @@ Future<bool> menuActionsVente(BuildContext context, DocumentResume d) async {
   return choix == 'modifier' ? modifierVente(context, d) : annulerVente(context, d);
 }
 
-/// Boîte de confirmation de l'annulation (motif + remboursement ou avoir).
+/// Boîte de confirmation de l'annulation (motif + remboursement ou crédit).
 /// Renvoie (mode, motif) ou null si l'utilisateur renonce.
 Future<(ModeRemboursement, String)?> _demanderAnnulation(BuildContext context, DocumentResume d,
     {required String titre}) async {
@@ -79,7 +79,7 @@ Future<(ModeRemboursement, String)?> _demanderAnnulation(BuildContext context, D
             Text('${d.numero} · ${fmtMonnaie(d.totalTtc)}', style: const TextStyle(fontWeight: FontWeight.w800)),
             Text('Payé : ${fmtMonnaie(d.montantPaye)}'),
             const SizedBox(height: 8),
-            const Text('• Un avoir sera créé automatiquement\n• Le stock des articles sera réintégré',
+            const Text('• Les articles reviennent dans le stock\n• La vente disparaît de l\'historique et de la fiche du client',
                 style: TextStyle(fontSize: 13, color: AppColors.texteSecondaire)),
             if (d.montantPaye > 0 && !comptoir) ...[
               const SizedBox(height: 10),
@@ -96,7 +96,7 @@ Future<(ModeRemboursement, String)?> _demanderAnnulation(BuildContext context, D
                 value: ModeRemboursement.garderEnAvoir,
                 groupValue: mode,
                 onChanged: (v) => setState(() => mode = v!),
-                title: const Text('Garder en avoir (crédit en faveur du client)'),
+                title: const Text('Garder comme crédit du client'),
               ),
             ] else if (d.montantPaye > 0)
               Text('${fmtMonnaie(d.montantPaye)} sera remboursé au client (sortie de caisse).',
@@ -125,8 +125,8 @@ Future<bool> annulerVente(BuildContext context, DocumentResume d) async {
   final reponse = await _demanderAnnulation(context, d, titre: 'Annuler cette vente ?');
   if (reponse == null || !context.mounted) return false;
   try {
-    final avoir = await AnnulationRepository().annulerVente(documentId: d.id, mode: reponse.$1, motif: reponse.$2);
-    if (context.mounted) afficherMessage(context, 'Vente annulée — avoir $avoir créé, stock réintégré');
+    await AnnulationRepository().annulerVente(documentId: d.id, mode: reponse.$1, motif: reponse.$2);
+    if (context.mounted) afficherMessage(context, 'Vente annulée : articles remis en stock');
     return true;
   } catch (e) {
     if (context.mounted) afficherMessage(context, '$e'.replaceFirst('Exception: ', ''), erreur: true);

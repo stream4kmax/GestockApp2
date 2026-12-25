@@ -370,7 +370,7 @@ class _PosViewState extends State<_PosView> {
             ),
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Garder en avoir (crédit en faveur du client)'),
+              child: const Text('Garder comme crédit du client'),
             ),
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Retour')),
           ],

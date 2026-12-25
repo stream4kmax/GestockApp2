@@ -164,7 +164,7 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
               tooltip: 'Modifier / Annuler',
               onSelected: (v) async {
                 if (v == 'modifier') return _modifier(d);
-                if (await annulerVente(context, d) && mounted) _charger();
+                if (await annulerVente(context, d) && context.mounted) Navigator.pop(context); // la vente n'existe plus
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'modifier', child: ListTile(leading: Icon(Icons.edit), title: Text('Modifier'))),

@@ -11,6 +11,10 @@ final NumberFormat _quantite = NumberFormat('#,##0.###', 'fr_FR');
 
 String fmtMonnaie(num valeur) => _monnaie.format(valeur);
 String fmtQte(num valeur) => _quantite.format(valeur);
+
+/// Stock affiché dans les listes : 2 décimales au plus (la valeur exacte est gardée en base).
+final NumberFormat _stock = NumberFormat('#,##0.##', 'fr_FR');
+String fmtStock(num valeur) => _stock.format(valeur);
 String fmtDate(DateTime d) => DateFormat('dd/MM/yyyy HH:mm', 'fr_FR').format(d);
 
 /// Date seule, sans l'heure : 16/12/2026

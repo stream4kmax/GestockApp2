@@ -17,8 +17,8 @@ class StockChip extends StatelessWidget {
     final (Color couleur, String texte) = disponible <= 0
         ? (AppColors.supprimer, 'Rupture')
         : disponible <= seuil
-            ? (AppColors.alerte, 'Stock : ${fmtQte(disponible)} $unite')
-            : (AppColors.ajouter, 'Stock : ${fmtQte(disponible)} $unite');
+            ? (AppColors.alerte, 'Stock : ${fmtStock(disponible)} $unite')
+            : (AppColors.ajouter, 'Stock : ${fmtStock(disponible)} $unite');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
@@ -26,8 +26,12 @@ class StockChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: couleur.withValues(alpha: 0.35)),
       ),
-      child: Text(texte,
-          maxLines: 1, style: TextStyle(fontSize: 11, color: couleur, fontWeight: FontWeight.w700)),
+      // Place étroite : le texte rétrécit, il n'est jamais coupé
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(texte,
+            maxLines: 1, style: TextStyle(fontSize: 11, color: couleur, fontWeight: FontWeight.w700)),
+      ),
     );
   }
 }
