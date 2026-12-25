@@ -81,8 +81,8 @@ class _DashboardHeaderState extends State<DashboardHeader> {
         _statsIntervalle = null;
       });
 
-  void _ouvrirHistorique() {
-    Navigator.push(
+  Future<void> _ouvrirHistorique() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => const DocumentListPage(
@@ -99,6 +99,13 @@ class _DashboardHeaderState extends State<DashboardHeader> {
         ),
       ),
     );
+    if (!mounted) return;
+    // Une vente a pu être modifiée : on recalcule les chiffres affichés
+    _changerPeriode(_periode);
+    final i = _intervalle;
+    if (i == null) return;
+    final stats = await _repo.stats(i.start, DateTime(i.end.year, i.end.month, i.end.day + 1));
+    if (mounted) setState(() => _statsIntervalle = stats);
   }
 
   /// Ligne au-dessus de la carte Bénéfice : calendrier et accès à l'historique.

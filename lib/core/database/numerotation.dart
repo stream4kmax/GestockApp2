@@ -7,8 +7,9 @@ import 'package:sqflite/sqflite.dart';
 import 'package:gestock_pos/core/constants/type_document.dart';
 import 'package:gestock_pos/core/settings/app_settings.dart';
 
-Future<String> prochainNumero(Transaction txn, TypeDocument type) async {
-  final annee = DateTime.now().year;
+Future<String> prochainNumero(Transaction txn, TypeDocument type, {int? anneeDocument}) async {
+  // Une vente saisie en retard est numérotée dans l'année de SA date.
+  final annee = anneeDocument ?? DateTime.now().year;
   final pv = AppSettings.instance.pointVenteCode;
   final rows = await txn.query(
     'compteurs',

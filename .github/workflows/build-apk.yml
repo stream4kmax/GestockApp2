@@ -113,6 +113,11 @@ jobs:
       - name: Télécharger les dépendances
         run: flutter pub get
 
+      - name: Vérifier les calculs et les écrans (tests)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+          flutter test
+
       - name: Générer les icônes de l'application
         run: dart run flutter_launcher_icons
 

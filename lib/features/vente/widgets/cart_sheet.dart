@@ -3,7 +3,7 @@
 // =============================================================================
 //  • Boutons − / + pour la quantité
 //  • Appui sur une ligne : modifier quantité, prix HT et remise %
-//  • Glisser une ligne vers la gauche : la supprimer
+//  • Corbeille, ou glisser vers la gauche : supprimer la ligne
 //  • Remise globale sur tout le panier
 //  • Récapitulatif Total HT / Remise / TVA / TTC
 // =============================================================================
@@ -66,7 +66,7 @@ class CartSheet extends StatelessWidget {
                           controller: scrollController,
                           itemCount: cart.lignes.length,
                           separatorBuilder: (_, __) => const Divider(height: 1, indent: 16),
-                          itemBuilder: (context, i) => _LigneTile(ligne: cart.lignes[i]),
+                          itemBuilder: (context, i) => LignePanierTile(ligne: cart.lignes[i]),
                         ),
                 ),
 
@@ -127,8 +127,8 @@ class CartSheet extends StatelessWidget {
 ///  • « prix modifié » s'affiche si le prix diffère du prix de la fiche.
 /// Tâche 3 : alerte « vente à perte » avant d'appliquer un prix trop bas.
 /// Les totaux se recalculent instantanément (CartProvider.notifyListeners).
-class _LigneTile extends StatelessWidget {
-  const _LigneTile({required this.ligne});
+class LignePanierTile extends StatelessWidget {
+  const LignePanierTile({super.key, required this.ligne});
   final LignePanier ligne;
 
   @override
@@ -138,7 +138,7 @@ class _LigneTile extends StatelessWidget {
     final pas = ligne.article.unite == 'U' ? 1.0 : 0.5; // vrac : pas de 0,5
     final prixFiche = ligne.article.prixHtPour(cart.tarif);
     final prixModifie = round2(prixFiche) != round2(ligne.prixUnitaireHt);
-    final perte = estAPerte(ligne.prixUnitaireHt * (1 - ligne.remisePct / 100), ligne.article.prixAchatHt);
+    final perte = estAPerte(ligne.prixUnitaireHt * (1 - ligne.remisePct / 100), ligne.prixAchatHt);
 
     return Dismissible(
       key: ValueKey(id),
@@ -150,52 +150,65 @@ class _LigneTile extends StatelessWidget {
         child: const Icon(Icons.delete_outline),
       ),
       onDismissed: (_) => cart.supprimer(id),
-      child: ListTile(
+      child: InkWell(
         onTap: () => _editerLigne(context, cart),
-        title: Text(ligne.article.designation, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text.rich(
-          TextSpan(children: [
-            TextSpan(text: '${fmtMonnaie(ligne.prixUnitaireHt)} HT'),
-            if (ligne.remisePct > 0) TextSpan(text: ' · −${fmtQte(ligne.remisePct)} %'),
-            if (prixModifie)
-              const TextSpan(
-                  text: ' · prix modifié', style: TextStyle(color: AppColors.alerte, fontWeight: FontWeight.w700)),
-            if (perte)
-              const TextSpan(
-                  text: ' · à perte', style: TextStyle(color: AppColors.supprimer, fontWeight: FontWeight.w800)),
-            TextSpan(
-                text: '\n${fmtMonnaie(ligne.montantTtc)} TTC  ✎',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-          ]),
-        ),
-        isThreeLine: true,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: () => _afficherErreur(context, cart.modifierQuantite(id, ligne.quantite - pas)),
-            ),
-            // Appui sur la quantité = saisie directe (décimales acceptées)
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _saisirQuantite(context, cart),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.bordure),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(fmtQte(ligne.quantite),
-                    textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(ligne.article.designation,
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
               ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: () => _afficherErreur(context, cart.modifierQuantite(id, ligne.quantite + pas)),
-            ),
-          ],
+              IconButton(
+                tooltip: 'Supprimer cet article',
+                icon: const Icon(Icons.delete, color: AppColors.supprimer),
+                onPressed: () => cart.supprimer(id),
+              ),
+            ]),
+            Row(children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '${fmtMonnaie(ligne.prixUnitaireHt)} HT'),
+                    if (ligne.remisePct > 0) TextSpan(text: ' · −${fmtQte(ligne.remisePct)} %'),
+                    if (prixModifie)
+                      const TextSpan(
+                          text: ' · prix modifié', style: TextStyle(color: AppColors.alerte, fontWeight: FontWeight.w700)),
+                    if (perte)
+                      const TextSpan(
+                          text: ' · à perte', style: TextStyle(color: AppColors.supprimer, fontWeight: FontWeight.w800)),
+                    TextSpan(
+                        text: '\n${fmtMonnaie(ligne.montantTtc)} TTC  ✎',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.remove_circle_outline),
+                onPressed: () => _afficherErreur(context, cart.modifierQuantite(id, ligne.quantite - pas)),
+              ),
+              // Appui sur la quantité = saisie directe (décimales acceptées)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _saisirQuantite(context, cart),
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.bordure),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(fmtQte(ligne.quantite),
+                      textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline),
+                onPressed: () => _afficherErreur(context, cart.modifierQuantite(id, ligne.quantite + pas)),
+              ),
+            ]),
+          ]),
         ),
       ),
     );

@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:gestock_pos/core/constants/app_constants.dart';
+import 'package:gestock_pos/core/constants/mode_paiement.dart';
 import 'package:gestock_pos/core/constants/type_document.dart';
 import 'package:gestock_pos/core/constants/type_tarif.dart';
 import 'package:gestock_pos/core/settings/app_settings.dart';
@@ -33,9 +34,10 @@ import 'package:gestock_pos/core/widgets/relief_3d.dart';
 import 'package:gestock_pos/data/models/article.dart';
 import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/models/paiement.dart';
+import 'package:gestock_pos/data/models/vente_a_modifier.dart';
 import 'package:gestock_pos/data/repositories/article_repository.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
-import 'package:gestock_pos/data/repositories/document_repository.dart' show DocumentRepository, DocumentResume, LigneDetail;
+import 'package:gestock_pos/data/repositories/document_repository.dart' show DocumentRepository, DocumentResume;
 import 'package:gestock_pos/data/repositories/reference_repository.dart';
 import 'package:gestock_pos/data/repositories/vente_repository.dart';
 import 'package:gestock_pos/features/documents/document_detail_page.dart';
@@ -48,31 +50,32 @@ import 'package:gestock_pos/services/messaging_service.dart';
 import 'package:gestock_pos/services/photo_service.dart';
 
 class PosPage extends StatelessWidget {
-  const PosPage({super.key, required this.type, this.clientInitialId, this.lignesInitiales, this.tarifInitial});
+  const PosPage({super.key, required this.type, this.modification});
   final TypeDocument type;
 
-  // Tâche 4 « Modifier une vente » : le panier est pré-rempli avec la vente annulée.
-  final String? clientInitialId;
-  final List<LigneDetail>? lignesInitiales;
-  final TypeTarif? tarifInitial;
+  /// « Modifier la vente » : vente validée à corriger. L'écran renvoie true si elle
+  /// a été corrigée ; tant qu'on n'enregistre pas, elle reste intacte.
+  final VenteAModifier? modification;
 
   @override
   Widget build(BuildContext context) {
     // Fournit un panier neuf à cet écran et à tous ses descendants.
     return ChangeNotifierProvider(
       // Contrôle du stock sauf si l'option « Autoriser le stock négatif » est activée
-      create: (_) => CartProvider(controleStock: type.controleStock && !AppSettings.instance.stockNegatifAutorise),
-      child: _PosView(type: type, clientInitialId: clientInitialId, lignesInitiales: lignesInitiales, tarifInitial: tarifInitial),
+      create: (_) {
+        final cart = CartProvider(controleStock: type.controleStock && !AppSettings.instance.stockNegatifAutorise);
+        if (modification != null) cart.chargerVente(modification!);
+        return cart;
+      },
+      child: _PosView(type: type, modification: modification),
     );
   }
 }
 
 class _PosView extends StatefulWidget {
-  const _PosView({required this.type, this.clientInitialId, this.lignesInitiales, this.tarifInitial});
+  const _PosView({required this.type, this.modification});
   final TypeDocument type;
-  final String? clientInitialId;
-  final List<LigneDetail>? lignesInitiales;
-  final TypeTarif? tarifInitial;
+  final VenteAModifier? modification;
 
   @override
   State<_PosView> createState() => _PosViewState();
@@ -94,6 +97,26 @@ class _PosViewState extends State<_PosView> {
   Client? _clientComptoir;
   bool _chargement = true;
   bool _enregistrement = false;
+
+  VenteAModifier? get _modif => widget.modification;
+  bool get _enModification => widget.modification != null;
+  bool _ajoutArticle = false; // modification : la recherche d'articles est ouverte
+  late DateTime? _dateVente = widget.modification?.date; // null = maintenant
+
+  Future<void> _choisirDate() async {
+    final maintenant = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _dateVente ?? maintenant,
+      firstDate: DateTime(2020),
+      lastDate: maintenant, // pas de vente dans le futur
+      locale: const Locale('fr'),
+      helpText: 'Jour de la vente',
+    );
+    if (d == null || !mounted) return;
+    setState(() => _dateVente =
+        !_enModification && memeJour(d, maintenant) ? null : jourAvecHeure(d, _modif?.date ?? maintenant));
+  }
 
   @override
   void initState() {
@@ -117,32 +140,7 @@ class _PosViewState extends State<_PosView> {
   Future<void> _chargerClientParDefaut() async {
     _clientComptoir = await _clientRepo.parId(kClientComptoirId);
     if (!mounted || _clientComptoir == null) return;
-    context.read<CartProvider>().definirClient(_clientComptoir!);
-    await _preremplir();
-  }
-
-  /// Tâche 4 : reprise d'une vente annulée (client, tarif, lignes, prix, remises).
-  Future<void> _preremplir() async {
-    final cart = context.read<CartProvider>();
-    if (widget.clientInitialId != null) {
-      final c = await _clientRepo.parId(widget.clientInitialId!);
-      if (!mounted) return;
-      if (c != null) cart.definirClient(c);
-    }
-    if (widget.tarifInitial != null) cart.changerTarif(widget.tarifInitial!);
-    for (final l in widget.lignesInitiales ?? const <LigneDetail>[]) {
-      if (l.articleId == null) continue;
-      final a = await _articleRepo.parId(l.articleId!);
-      if (!mounted) return;
-      if (a == null) continue;
-      final erreur = cart.ajouter(a, quantite: l.quantite);
-      if (erreur != null) {
-        _message(erreur, erreur: true);
-        continue;
-      }
-      cart.modifierPrix(a.id, l.prixUnitaireHt);
-      cart.modifierRemise(a.id, l.remisePct);
-    }
+    if (!_enModification) context.read<CartProvider>().definirClient(_clientComptoir!);
   }
 
   Future<void> _chargerArticles([String recherche = '']) async {
@@ -152,7 +150,7 @@ class _PosViewState extends State<_PosView> {
     final clients = recherche.trim().isEmpty ? <Client>[] : await _clientRepo.tous(recherche: recherche);
     // Ventes par numéro : seulement si on tape un numéro (il contient un tiret, ex. VC-PV1-2026-…)
     final q = recherche.trim();
-    final docs = q.contains('-')
+    final docs = !_enModification && q.contains('-')
         ? await _documentRepo.lister(
             types: const [TypeDocument.venteComptoir, TypeDocument.bonLivraison, TypeDocument.factureVente],
             recherche: q,
@@ -249,7 +247,7 @@ class _PosViewState extends State<_PosView> {
         ],
       ),
     );
-    if (choisi != null && mounted) context.read<CartProvider>().definirClient(choisi);
+    if (choisi != null && mounted) context.read<CartProvider>().definirClient(choisi, garderPrix: _enModification);
   }
 
   // --------------------------------------------------------------------------
@@ -263,7 +261,10 @@ class _PosViewState extends State<_PosView> {
     final totaux = cart.totaux;
 
     // 1. Paiement (pas de paiement pour une proforma ou un bon de commande)
+    final m = _modif;
+    final dejaPaye = m?.payePour(client) ?? 0;
     var paiement = Paiement.aucun;
+    var gardeEnAvoir = 0.0;
     if (widget.type.avecPaiement) {
       final p = await showDialog<Paiement>(
         context: context,
@@ -271,22 +272,53 @@ class _PosViewState extends State<_PosView> {
           total: totaux.ttc,
           creditAutorise: !client.estComptoir,
           titre: widget.type.effetCompte < 0 ? 'Remboursement' : 'Encaissement',
+          dateVente: _dateVente,
+          // Modification : on repart du paiement déjà enregistré
+          modeInitial: m == null
+              ? ModePaiement.especes
+              : dejaPaye > 0
+                  ? m.modeEffectif
+                  : (client.estComptoir ? ModePaiement.especes : ModePaiement.credit),
+          montantInitial: dejaPaye <= 0 || (m != null && m.totalTtc - dejaPaye <= 0.009) ? null : dejaPaye,
+          dejaPaye: m == null ? null : dejaPaye,
         ),
       );
       if (p == null) return; // l'utilisateur a annulé
       paiement = p;
+
+      // Modification : le client avait payé plus que le nouveau montant encaissé
+      final tropPercu = m == null ? 0.0 : round2(dejaPaye - p.encaisse(totaux.ttc));
+      if (m != null && tropPercu > 0.009 && !client.estComptoir && client.id == m.client.id) {
+        if (!mounted) return;
+        final garder = await _demanderTropPercu(tropPercu);
+        if (garder == null) return;
+        if (garder) gardeEnAvoir = tropPercu;
+      }
+      if (!mounted) return;
     }
 
     // 2. Enregistrement en base (transaction)
     setState(() => _enregistrement = true);
     try {
-      final doc = await _venteRepo.enregistrer(
+      final doc = m != null
+          ? await _venteRepo.modifier(
+              origine: m,
+              client: client,
+              lignes: cart.lignes,
+              totaux: totaux,
+              paiement: paiement,
+              typeTarif: cart.tarif,
+              dateVente: _dateVente ?? m.date,
+              gardeEnAvoir: gardeEnAvoir,
+            )
+          : await _venteRepo.enregistrer(
         type: widget.type,
         client: client,
         lignes: cart.lignes,
         totaux: totaux,
         paiement: paiement,
         typeTarif: cart.tarif,
+        dateVente: _dateVente,
       );
       if (!mounted) return;
 
@@ -297,7 +329,7 @@ class _PosViewState extends State<_PosView> {
         nomClient: client.nom,
         typeDocument: widget.type.libelle,
         numero: doc.numero,
-        date: DateTime.now(),
+        date: doc.date,
         lignes: [for (final l in cart.lignes) LigneMessage(l.article.designation, l.quantite, l.montantTtc)],
         totalHt: totaux.ht,
         totalTva: totaux.tva,
@@ -308,16 +340,42 @@ class _PosViewState extends State<_PosView> {
       if (!mounted) return;
       await _afficherSucces(doc, totaux, paiement, client, message);
 
+      if (!mounted) return;
+      if (m != null) {
+        Navigator.pop(context, true); // vente corrigée
+        return;
+      }
+
       // 4. Prêt pour la vente suivante : panier vide, client comptoir, stock à jour
+      setState(() => _dateVente = null); // la vente suivante est datée d'aujourd'hui
       cart.vider();
       if (_clientComptoir != null) cart.definirClient(_clientComptoir!);
       _chargerArticles(_rechercheCtrl.text);
     } catch (e) {
-      _message('Erreur : $e', erreur: true);
+      _message('$e'.replaceFirst('Exception: ', ''), erreur: true);
     } finally {
       if (mounted) setState(() => _enregistrement = false);
     }
   }
+
+  /// true = garder en avoir, false = rendre, null = revenir à la modification.
+  Future<bool?> _demanderTropPercu(double montant) => showDialog<bool>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text('Trop-perçu : ${fmtMonnaie(montant)}'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Retirer de la caisse (rendu au client, ou jamais reçu)'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Garder en avoir (crédit en faveur du client)'),
+            ),
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Retour')),
+          ],
+        ),
+      );
 
   /// Fenêtre de confirmation avec les DEUX boutons d'envoi : WhatsApp et SMS.
   Future<void> _afficherSucces(
@@ -339,13 +397,17 @@ class _PosViewState extends State<_PosView> {
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.check_circle, color: AppColors.ajouter, size: 52),
-        title: Text('${widget.type.libelle} enregistré(e)', textAlign: TextAlign.center),
+        title: Text(_enModification ? 'Vente modifiée' : '${widget.type.libelle} enregistré(e)', textAlign: TextAlign.center),
         // SingleChildScrollView : jamais de débordement, même clavier ouvert
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(doc.numero, style: const TextStyle(fontWeight: FontWeight.w800)),
+              if (!memeJour(doc.date, DateTime.now()))
+                Text('Vente enregistrée au ${fmtJour(doc.date)}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.alerte, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -391,8 +453,8 @@ class _PosViewState extends State<_PosView> {
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: AppColors.vente),
             onPressed: () => Navigator.pop(ctx),
-            icon: const Icon(Icons.add_shopping_cart),
-            label: const Text('Nouvelle vente'),
+            icon: Icon(_enModification ? Icons.check : Icons.add_shopping_cart),
+            label: Text(_enModification ? 'Terminer' : 'Nouvelle vente'),
           ),
         ],
       ),
@@ -411,9 +473,18 @@ class _PosViewState extends State<_PosView> {
     // Couleur de la barre selon le type : bleu = vente, rouge = retour / avoir
     final couleurType = widget.type.effetCompte < 0 ? AppColors.supprimer : AppColors.vente;
 
-    return Scaffold(
+    // En modification, l'écran montre les articles de la vente ; la recherche
+    // ne s'ouvre qu'avec « Ajouter un article » (le retour Android la referme).
+    final montrerRecherche = !_enModification || _ajoutArticle;
+
+    return PopScope(
+      canPop: !(_enModification && _ajoutArticle),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _ajoutArticle = false);
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: Text(widget.type.libelle, overflow: TextOverflow.ellipsis),
+        title: Text(_enModification ? 'Modifier la vente' : widget.type.libelle, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             tooltip: 'Vider le panier',
@@ -428,6 +499,37 @@ class _PosViewState extends State<_PosView> {
       ),
       body: Column(
         children: [
+          _BarreDate(date: _dateVente, onTap: _choisirDate),
+          if (_enModification && !_ajoutArticle) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text('Rien ne change tant que vous n\'appuyez pas sur « Enregistrer ».',
+                  style: TextStyle(fontSize: 12, color: AppColors.texteSecondaire)),
+            ),
+            Expanded(
+              child: ListView(children: [
+                for (final l in cart.lignes) LignePanierTile(key: ValueKey(l.article.id), ligne: l),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: OutlinedButton.icon(
+                    onPressed: () => setState(() => _ajoutArticle = true),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Ajouter un article'),
+                  ),
+                ),
+              ]),
+            ),
+          ],
+          if (montrerRecherche) ...[
+          if (_enModification)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: FilledButton.icon(
+                onPressed: () => setState(() => _ajoutArticle = false),
+                icon: const Icon(Icons.check),
+                label: const Text('Terminé : revenir à la vente'),
+              ),
+            ),
           // Champ de recherche / scan
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -514,7 +616,7 @@ class _PosViewState extends State<_PosView> {
                       title: Text(c.nom, style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(c.telephone ?? 'Client'),
                       onTap: () {
-                        context.read<CartProvider>().definirClient(c);
+                        context.read<CartProvider>().definirClient(c, garderPrix: _enModification);
                         _rechercheCtrl.clear();
                         _onRechercheChange('');
                       },
@@ -546,16 +648,50 @@ class _PosViewState extends State<_PosView> {
                         ),
                       ),
           ),
+          ],
         ],
       ),
       bottomNavigationBar: _BarreTotaux(
         totaux: cart.totaux,
         nbLignes: cart.nbLignes,
         couleur: couleurType,
-        libelleValider: widget.type.avecPaiement ? 'Encaisser' : 'Enregistrer',
+        libelleValider: widget.type.avecPaiement && !_enModification ? 'Encaisser' : 'Enregistrer',
         enCours: _enregistrement,
         onPanier: _ouvrirPanier,
         onValider: cart.estVide || _enregistrement ? null : _valider,
+      ),
+      ),
+    );
+  }
+}
+
+/// Date de la vente : aujourd'hui par défaut, en orange si c'est un autre jour.
+class _BarreDate extends StatelessWidget {
+  const _BarreDate({required this.date, required this.onTap});
+  final DateTime? date; // null = maintenant
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = date;
+    final autreJour = d != null && !memeJour(d, DateTime.now());
+    final couleur = autreJour ? AppColors.alerte : AppColors.vente;
+    return Material(
+      color: couleur.withValues(alpha: 0.10),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(children: [
+            Icon(Icons.calendar_month, size: 20, color: couleur),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(autreJour ? 'Date : ${fmtJour(d)}' : 'Date : aujourd\'hui',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: autreJour ? couleur : null)),
+            ),
+            Text('Changer', style: TextStyle(color: couleur, fontWeight: FontWeight.w700)),
+          ]),
+        ),
       ),
     );
   }

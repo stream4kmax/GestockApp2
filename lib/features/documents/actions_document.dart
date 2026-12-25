@@ -4,19 +4,17 @@
 //  Utilisées depuis : la fiche d'un document, l'historique des ventes (appui
 //  long sur une ligne) et l'historique des règlements.
 //
-//  « Modifier une vente » = Annuler (avoir automatique, stock réintégré)
-//  PUIS ouvrir le point de vente pré-rempli avec les mêmes lignes : on corrige
-//  et on ré-encaisse. Ainsi chaque modification laisse une trace.
+//  « Modifier une vente » ouvre le point de vente pré-rempli. La MÊME vente est
+//  corrigée (même numéro, sans avoir) ; stock, solde du client et caisse suivent.
 // =============================================================================
 
 import 'package:flutter/material.dart';
 
 import 'package:gestock_pos/core/constants/app_constants.dart';
-import 'package:gestock_pos/core/constants/type_tarif.dart';
 import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/core/widgets/communs.dart';
-import 'package:gestock_pos/core/database/database_helper.dart';
+import 'package:gestock_pos/data/models/vente_a_modifier.dart';
 import 'package:gestock_pos/data/repositories/annulation_repository.dart';
 import 'package:gestock_pos/data/repositories/client_repository.dart';
 import 'package:gestock_pos/data/repositories/document_repository.dart';
@@ -46,7 +44,7 @@ Future<bool> menuActionsVente(BuildContext context, DocumentResume d) async {
         ListTile(
           leading: const Icon(Icons.edit, color: AppColors.vente),
           title: const Text('Modifier'),
-          subtitle: const Text('Annule la vente puis rouvre le point de vente pré-rempli'),
+          subtitle: const Text('Articles, quantités, prix, client et date'),
           onTap: () => Navigator.pop(ctx, 'modifier'),
         ),
         ListTile(
@@ -136,34 +134,22 @@ Future<bool> annulerVente(BuildContext context, DocumentResume d) async {
   }
 }
 
-/// Modifier = annuler puis rouvrir le POS pré-rempli.
+/// Ouvre l'écran « Modifier la vente ». Rien ne change tant que l'on n'enregistre
+/// pas ; renvoie true si la vente a été modifiée.
 Future<bool> modifierVente(BuildContext context, DocumentResume d) async {
-  final lignes = await DocumentRepository().lignesDetail(d.id);
-  if (!context.mounted) return false;
-  final reponse = await _demanderAnnulation(context, d, titre: 'Modifier cette vente ?\n(elle sera annulée puis ressaisie)');
-  if (reponse == null || !context.mounted) return false;
+  final VenteAModifier vente;
   try {
-    await AnnulationRepository().annulerVente(documentId: d.id, mode: reponse.$1, motif: 'Modification ${reponse.$2}'.trim());
+    vente = await DocumentRepository().pourModification(d.id);
   } catch (e) {
     if (context.mounted) afficherMessage(context, '$e'.replaceFirst('Exception: ', ''), erreur: true);
     return false;
   }
-  if (!context.mounted) return true;
-  final db = await DatabaseHelper.instance.database;
-  final t = await db.query('documents', columns: ['type_tarif'], where: 'id = ?', whereArgs: [d.id], limit: 1);
-  if (!context.mounted) return true;
-  await Navigator.push(
+  if (!context.mounted) return false;
+  final ok = await Navigator.push<bool>(
     context,
-    MaterialPageRoute(
-      builder: (_) => PosPage(
-        type: d.type,
-        clientInitialId: d.tiersId,
-        lignesInitiales: lignes,
-        tarifInitial: t.isEmpty ? null : TypeTarif.depuisCode(t.first['type_tarif'] as String?),
-      ),
-    ),
+    MaterialPageRoute(builder: (_) => PosPage(type: d.type, modification: vente)),
   );
-  return true;
+  return ok ?? false;
 }
 
 // =============================================================================

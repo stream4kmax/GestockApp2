@@ -89,7 +89,7 @@ class GestockApp extends StatelessWidget {
           ValueListenableBuilder<bool>(
             valueListenable: SecuriteService.instance.verrouille,
             builder: (_, verrouille, __) => verrouille
-                ? SizedBox.expand(
+                ? CoucheVerrou(
                     child: EcranVerrou(onDeverrouille: () => SecuriteService.instance.verrouille.value = false),
                   )
                 : const SizedBox.shrink(),

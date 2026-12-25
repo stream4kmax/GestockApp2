@@ -20,23 +20,62 @@ class PaiementDialog extends StatefulWidget {
     required this.total,
     required this.creditAutorise,
     this.titre = 'Encaissement',
+    this.dateVente,
+    this.modeInitial = ModePaiement.especes,
+    this.montantInitial,
+    this.dejaPaye,
   });
 
   final double total;
   final bool creditAutorise;
   final String titre;
 
+  /// Jour de la vente : si ce n'est pas aujourd'hui, on demande le jour du paiement.
+  final DateTime? dateVente;
+
+  // Modification d'une vente : paiement déjà enregistré, repris par défaut
+  final ModePaiement modeInitial;
+  final double? montantInitial;
+  final double? dejaPaye; // non nul = modification
+
   @override
   State<PaiementDialog> createState() => _PaiementDialogState();
 }
 
 class _PaiementDialogState extends State<PaiementDialog> {
-  ModePaiement _mode = ModePaiement.especes;
+  late ModePaiement _mode = widget.modeInitial;
+  DateTime? _datePaiement; // null = pas touché (aujourd'hui)
   late final TextEditingController _ctrl =
-      TextEditingController(text: fmtSaisie(widget.total, decimales: 2));
+      TextEditingController(text: fmtSaisie(widget.montantInitial ?? widget.total, decimales: 2));
+
+  bool get _choixDate =>
+      widget.dateVente != null && _mode != ModePaiement.credit && !memeJour(widget.dateVente!, DateTime.now());
+
+  String get _libelleDate {
+    final d = _datePaiement;
+    if (d != null) return 'Compté en caisse le ${fmtJour(d)}';
+    final deja = widget.dejaPaye;
+    if (deja == null || deja <= 0) return 'Payé aujourd\'hui (changer)';
+    return round2(_paiement.encaisse(widget.total) - deja) == 0 && _mode == widget.modeInitial
+        ? 'Date du paiement inchangée (changer)'
+        : 'Différence comptée aujourd\'hui (changer)';
+  }
+
+  Future<void> _choisirDate() async {
+    final v = widget.dateVente!;
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _datePaiement ?? DateTime.now(),
+      firstDate: DateTime(v.year, v.month, v.day),
+      lastDate: DateTime.now(),
+      locale: const Locale('fr'),
+      helpText: 'Jour du paiement',
+    );
+    if (d != null && mounted) setState(() => _datePaiement = jourAvecHeure(d, DateTime.now()));
+  }
 
   double get _recu => parseNombre(_ctrl.text) ?? 0;
-  Paiement get _paiement => Paiement(mode: _mode, montantRecu: _mode == ModePaiement.credit ? 0 : _recu);
+  Paiement get _paiement => Paiement(mode: _mode, montantRecu: _mode == ModePaiement.credit ? 0 : _recu, date: _choixDate ? _datePaiement : null);
 
   /// Message bloquant (bouton Valider désactivé) ou null si tout est correct.
   String? get _erreur {
@@ -79,6 +118,9 @@ class _PaiementDialogState extends State<PaiementDialog> {
             Text('Total TTC', style: theme.textTheme.labelLarge),
             Text(fmtMonnaie(widget.total),
                 style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+            if (widget.dejaPaye != null)
+              Text('Déjà payé : ${fmtMonnaie(widget.dejaPaye!)}. Seule la différence change la caisse.',
+                  style: theme.textTheme.bodySmall),
             const SizedBox(height: 16),
 
             // Modes de paiement
@@ -121,6 +163,16 @@ class _PaiementDialogState extends State<PaiementDialog> {
                 Text('Rendu monnaie : ${fmtMonnaie(p.rendu(widget.total))}',
                     style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
               ],
+            ],
+
+            // Vente d'un autre jour : quand l'argent est-il entré en caisse ?
+            if (_choixDate) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _choisirDate,
+                icon: const Icon(Icons.calendar_today, size: 18),
+                label: Text(_libelleDate),
+              ),
             ],
 
             // Information sur le reste dû (client identifié)

@@ -1,7 +1,7 @@
 // =============================================================================
 //  CarteDuo — carte à deux colonnes : « Ventes totales » et « Encaissé »
 // =============================================================================
-//  • Ligne « Total » = somme des deux colonnes.
+//  • Ligne « Reste à encaisser » = ventes totales − encaissé.
 //  • Montants cachés si [visible] est faux (••••••).
 //  • Utilisée sur l'accueil (tableau de bord) et sur la fiche client.
 // =============================================================================
@@ -69,17 +69,16 @@ class CarteDuo extends StatelessWidget {
             _colonne('Encaissé', encaisse),
           ]),
           const Divider(height: 14),
-          // Total : somme des deux colonnes
           Row(children: [
             const Expanded(
-              child: Text('Total',
+              child: Text('Reste à encaisser',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.texteSecondaire)),
             ),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: Text(visible ? fmtMonnaie(ventesTotales + encaisse) : '••••••',
+                child: Text(visible ? fmtMonnaie(ventesTotales - encaisse) : '••••••',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: couleur)),
               ),
             ),

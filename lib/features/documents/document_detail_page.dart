@@ -122,6 +122,10 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
     if (ok) _charger();
   }
 
+  Future<void> _modifier(DocumentResume d) async {
+    if (await modifierVente(context, d) && mounted) _charger();
+  }
+
   Future<void> _receptionner(DocumentResume d) async {
     final ok = await Navigator.push<bool>(
       context,
@@ -159,8 +163,8 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
             PopupMenuButton<String>(
               tooltip: 'Modifier / Annuler',
               onSelected: (v) async {
-                final change = v == 'modifier' ? await modifierVente(context, d) : await annulerVente(context, d);
-                if (change && mounted) _charger();
+                if (v == 'modifier') return _modifier(d);
+                if (await annulerVente(context, d) && mounted) _charger();
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'modifier', child: ListTile(leading: Icon(Icons.edit), title: Text('Modifier'))),
@@ -232,17 +236,14 @@ class _DocumentDetailPageState extends State<DocumentDetailPage> {
             ),
           ),
 
-          // --- Modifier : annule la vente (avoir = stock et caisse remis à jour), puis ressaisie ---
+          // --- Modifier : la même vente est corrigée à l'enregistrement ---
           if (AnnulationRepository.venteAnnulable(d.type.prefixe, d.statut))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: FilledButton.icon(
                 icon: const Icon(Icons.edit),
                 label: const Text('Modifier cette vente'),
-                onPressed: () async {
-                  final change = await modifierVente(context, d);
-                  if (change && mounted) _charger();
-                },
+                onPressed: () => _modifier(d),
               ),
             ),
 

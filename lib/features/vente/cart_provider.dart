@@ -22,6 +22,7 @@ import 'package:gestock_pos/core/utils/formatters.dart';
 import 'package:gestock_pos/data/models/article.dart';
 import 'package:gestock_pos/data/models/client.dart';
 import 'package:gestock_pos/data/models/ligne_panier.dart';
+import 'package:gestock_pos/data/models/vente_a_modifier.dart';
 
 /// Totaux calculés du panier (objet immuable).
 class TotauxPanier {
@@ -50,6 +51,10 @@ class CartProvider extends ChangeNotifier {
   Client? _client;
   double _remiseGlobalePct = 0;
   TypeTarif _tarif = TypeTarif.detail; // v2 : Détail ou Gros
+
+  /// Modification d'une vente : quantités de la vente d'origine, qui seront
+  /// remises en stock à l'enregistrement (elles sont donc disponibles).
+  final Map<String, double> _stockRendu = {};
 
   // ------------------------------- Lecture --------------------------------
   List<LignePanier> get lignes => List.unmodifiable(_lignes);
@@ -88,6 +93,21 @@ class CartProvider extends ChangeNotifier {
   }
 
   // ----------------------------- Modification -----------------------------
+
+  /// Remplit le panier avec une vente existante, à l'identique.
+  void chargerVente(VenteAModifier v) {
+    _lignes
+      ..clear()
+      ..addAll(v.lignes);
+    _client = v.client;
+    _tarif = v.tarif;
+    _remiseGlobalePct = v.remiseGlobalePct;
+    _stockRendu.clear();
+    for (final l in v.lignes) {
+      _stockRendu[l.article.id] = (_stockRendu[l.article.id] ?? 0) + l.quantite;
+    }
+    notifyListeners();
+  }
 
   /// Ajoute un article (ou augmente sa quantité s'il est déjà dans le panier).
   /// Renvoie un message d'erreur si le stock est insuffisant, sinon null.
@@ -152,9 +172,10 @@ class CartProvider extends ChangeNotifier {
   }
 
   /// Change le client ; son tarif par défaut (Détail / Gros) est appliqué.
-  void definirClient(Client client) {
+  /// [garderPrix] : on corrige seulement le client, les prix ne bougent pas.
+  void definirClient(Client client, {bool garderPrix = false}) {
     _client = client;
-    changerTarif(client.typeTarif, notifier: false);
+    if (!garderPrix) changerTarif(client.typeTarif, notifier: false);
     notifyListeners();
   }
 
@@ -178,11 +199,12 @@ class CartProvider extends ChangeNotifier {
 
   String? _verifierStock(Article a, double quantiteVoulue) {
     if (!controleStock) return null;
-    if (quantiteVoulue > a.stock) {
-      return a.enRupture
+    final disponible = a.stock + (_stockRendu[a.id] ?? 0);
+    if (quantiteVoulue > disponible) {
+      return disponible <= 0
           ? '« ${a.designation} » est en rupture de stock.'
           : 'Stock insuffisant pour « ${a.designation} » '
-              '(disponible : ${fmtQte(a.stock)} ${a.unite}).';
+              '(disponible : ${fmtQte(disponible)} ${a.unite}).';
     }
     return null;
   }

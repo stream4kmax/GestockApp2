@@ -13,6 +13,18 @@ String fmtMonnaie(num valeur) => _monnaie.format(valeur);
 String fmtQte(num valeur) => _quantite.format(valeur);
 String fmtDate(DateTime d) => DateFormat('dd/MM/yyyy HH:mm', 'fr_FR').format(d);
 
+/// Date seule, sans l'heure : 16/12/2026
+String fmtJour(DateTime d) => DateFormat('dd/MM/yyyy', 'fr_FR').format(d);
+
+bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Le jour choisi dans un calendrier, avec l'heure de [heure]. Jamais dans le futur.
+DateTime jourAvecHeure(DateTime jour, DateTime heure) {
+  final d = DateTime(jour.year, jour.month, jour.day, heure.hour, heure.minute, heure.second);
+  final maintenant = DateTime.now();
+  return d.isAfter(maintenant) ? maintenant : d;
+}
+
 /// Arrondi commercial à 2 décimales.
 ///
 /// Remarque : on stocke les montants en REAL (double) pour rester simple.

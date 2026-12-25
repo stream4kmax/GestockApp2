@@ -9,6 +9,21 @@ import 'package:gestock_pos/core/theme/app_colors.dart';
 import 'package:gestock_pos/features/securite/securite_options.dart';
 import 'package:gestock_pos/services/securite_service.dart';
 
+/// Couche affichée par-dessus toute l'app. Elle se trouve AU-DESSUS du navigateur
+/// principal : sans son propre Navigator, aucune boîte de dialogue ne peut s'y
+/// ouvrir (le nouveau code de récupération ne s'affichait donc pas).
+class CoucheVerrou extends StatelessWidget {
+  const CoucheVerrou({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.expand(
+        child: HeroControllerScope.none(
+          child: Navigator(onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => child)),
+        ),
+      );
+}
+
 class EcranVerrou extends StatefulWidget {
   const EcranVerrou({super.key, required this.onDeverrouille});
 

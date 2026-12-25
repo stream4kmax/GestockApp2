@@ -15,6 +15,7 @@ class LignePanier {
     required this.prixUnitaireHt,
     required this.tauxTva,
     this.remisePct = 0,
+    this.prixAchatFige,
   });
 
   final Article article;
@@ -24,6 +25,11 @@ class LignePanier {
   double prixUnitaireHt;
   double tauxTva;
   double remisePct;
+
+  /// Prix d'achat au moment de la vente d'origine (modification d'une vente) :
+  /// le bénéfice d'hier ne change pas si le prix d'achat a changé depuis.
+  final double? prixAchatFige;
+  double get prixAchatHt => prixAchatFige ?? article.prixAchatHt;
 
   double get montantHt => round2(quantite * prixUnitaireHt * (1 - remisePct / 100));
   double get montantTva => round2(montantHt * tauxTva / 100);

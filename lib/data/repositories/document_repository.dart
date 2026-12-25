@@ -5,8 +5,15 @@
 //  état de paiement client, transformation Bon de commande → Bon de réception.
 // =============================================================================
 
+import 'package:gestock_pos/core/constants/app_constants.dart';
+import 'package:gestock_pos/core/constants/mode_paiement.dart';
 import 'package:gestock_pos/core/constants/type_document.dart';
+import 'package:gestock_pos/core/constants/type_tarif.dart';
 import 'package:gestock_pos/core/database/database_helper.dart';
+import 'package:gestock_pos/data/models/ligne_panier.dart';
+import 'package:gestock_pos/data/models/vente_a_modifier.dart';
+import 'package:gestock_pos/data/repositories/article_repository.dart';
+import 'package:gestock_pos/data/repositories/client_repository.dart';
 
 class DocumentResume {
   const DocumentResume({
@@ -46,6 +53,9 @@ class DocumentResume {
   double get resteAPayer => totalTtc - montantPaye;
   bool get estSolde => resteAPayer <= 0.009;
   bool get estAnnule => statut == 'ANNULE'; // Tâche 4
+
+  /// Avoir créé automatiquement en annulant une vente.
+  bool get estAvoirAnnulation => type == TypeDocument.avoir && documentSourceId != null;
 
   factory DocumentResume.fromMap(Map<String, Object?> m) => DocumentResume(
         id: m['id'] as String,
@@ -147,7 +157,11 @@ class DocumentRepository {
         args.addAll(['%$q%', '%$q%', '%$q%']);
       }
     }
-    if (nonSoldes) conditions.add('total_ttc - montant_paye > 0.009');
+    if (nonSoldes) {
+      conditions.add('total_ttc - montant_paye > 0.009');
+      // L'avoir créé par une annulation n'est pas une somme à encaisser
+      conditions.add("NOT (type_doc = 'AV' AND document_source_id IS NOT NULL)");
+    }
     if (debut != null) {
       conditions.add('date_doc >= ?');
       args.add(debut.toIso8601String());
@@ -217,6 +231,57 @@ class DocumentRepository {
               montantTtc: (r['montant_ttc'] as num).toDouble(),
             ))
         .toList();
+  }
+
+  /// Prépare une vente validée pour l'écran « Modifier la vente ».
+  Future<VenteAModifier> pourModification(String id) async {
+    final db = await DatabaseHelper.instance.database;
+    final docs = await db.query('documents', where: 'id = ? AND deleted = 0', whereArgs: [id], limit: 1);
+    if (docs.isEmpty) throw Exception('Vente introuvable.');
+    final d = docs.first;
+    if (d['statut'] != 'VALIDE') throw Exception('Cette vente ne peut plus être modifiée.');
+    double n(Object? v) => (v as num? ?? 0).toDouble();
+
+    final client = await ClientRepository().parId((d['tiers_id'] as String?) ?? kClientComptoirId);
+    if (client == null) throw Exception('Le client de cette vente est introuvable.');
+
+    final articles = ArticleRepository();
+    final lignes = <LignePanier>[];
+    for (final l in await db.query('document_lignes',
+        where: 'document_id = ? AND deleted = 0', whereArgs: [id], orderBy: 'ordre')) {
+      final articleId = l['article_id'] as String?;
+      final a = articleId == null ? null : await articles.parId(articleId);
+      // Jamais d'article perdu en silence
+      if (a == null) throw Exception('L\'article « ${l['designation']} » est introuvable : modification impossible.');
+      lignes.add(LignePanier(
+        article: a,
+        quantite: n(l['quantite']),
+        prixUnitaireHt: n(l['prix_unitaire_ht']),
+        tauxTva: n(l['taux_tva']),
+        remisePct: n(l['remise_pct']),
+        prixAchatFige: n(l['prix_achat_ht']),
+      ));
+    }
+    final brut = n(d['total_ht_brut']);
+    final paye = n(d['montant_paye']);
+    final lie = n((await db.rawQuery(
+            'SELECT SUM(sens * montant) AS s FROM reglements WHERE document_id = ? AND deleted = 0', [id]))
+        .first['s']);
+    final code = d['mode_paiement'] as String?;
+    return VenteAModifier(
+      documentId: id,
+      numero: d['numero'] as String,
+      type: TypeDocument.depuisPrefixe(d['type_doc'] as String),
+      date: DateTime.parse(d['date_doc'] as String),
+      client: client,
+      tarif: TypeTarif.depuisCode(d['type_tarif'] as String?),
+      lignes: lignes,
+      remiseGlobalePct: brut <= 0 ? 0 : n(d['remise_globale']) / brut * 100,
+      totalTtc: n(d['total_ttc']),
+      dejaPaye: paye,
+      payeAvecVente: lie < 0 ? 0 : (lie < paye ? lie : paye),
+      mode: ModePaiement.values.firstWhere((m) => m.code == code, orElse: () => ModePaiement.especes),
+    );
   }
 
   /// Numéro du document d'origine (ex. le bon de commande d'un bon de réception).
