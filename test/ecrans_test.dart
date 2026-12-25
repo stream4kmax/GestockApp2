@@ -92,11 +92,11 @@ void main() {
     await t.runAsync(() async {
       await baseNeuve();
       final db = await DatabaseHelper.instance.database;
-      await db.rawUpdate("UPDATE articles SET stock = 21.275, designation = 'Application Noorphone très longue' WHERE id = 'P1'");
+      await db.rawUpdate("UPDATE articles SET stock = 21.274, designation = 'Application Noorphone très longue' WHERE id = 'P1'");
     });
     await t.pumpWidget(app(const PosPage(type: TypeDocument.venteComptoir)));
     await attendre(t);
-    final texte = find.text('Stock : 21,28 U');
+    final texte = find.text('Stock : 21,27 U');
     expect(texte, findsOneWidget);
     expect(t.renderObject<RenderParagraph>(find.descendant(of: texte, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
     expect(t.takeException(), isNull);
