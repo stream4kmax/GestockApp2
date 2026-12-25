@@ -200,7 +200,7 @@ class AchatRepository {
             where: 'id = ?', whereArgs: [documentSourceId]);
       }
 
-      return DocumentEnregistre(id: docId, numero: numero);
+      return DocumentEnregistre(id: docId, numero: numero, date: DateTime.parse(dateDoc));
     });
   }
 }
